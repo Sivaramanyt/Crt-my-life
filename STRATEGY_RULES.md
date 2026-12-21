@@ -3,7 +3,8 @@
 This document records the user-approved strategy definitions. The engine is research/backtest only; live order execution is not implemented.
 
 ## Markets and timeframes
-- Trading candidates: XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD, XAUTUSD.
+- Trading candidates: XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD.
+- XAUTUSD (gold) is excluded from trading and all backtests; it may be inspected for historical-data integrity only.
 - BTCUSD is the optional SMT reference, not a trade candidate in this configuration.
 - CRT timeframe: 4H, closed candles only.
 - TBS/CISD timeframe: 15M, closed candles only.
