@@ -40,7 +40,7 @@ class HistoricalValidationTests(unittest.TestCase):
 
     def test_detects_non_chronological_input(self):
         result = analyze_candles([candle(900), candle(0)], 900)
-        self.assertFalse(result["chronological_order"])
+        self.assertFalse(result["input_order_chronological"])
         self.assertFalse(result["ok"])
 
     def test_incomplete_sync_cannot_pass(self):
