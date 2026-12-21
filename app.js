@@ -338,3 +338,134 @@ function initializeDashboard() {
 }
 
 initializeDashboard();
+
+
+// =====================================
+// LIVE MARKET PRICES
+// =====================================
+
+const LIVE_REFRESH_MS = 15000;
+
+function setConnectionStatus(isLive, text) {
+
+    const statusEl = document.querySelector(".status");
+
+    if (!statusEl) {
+        return;
+    }
+
+    statusEl.lastChild.textContent = " " + text;
+
+    statusEl.style.color = isLive
+        ? "var(--green)"
+        : "var(--red)";
+
+    statusEl.style.borderColor = isLive
+        ? "#25d99a50"
+        : "#ff627d35";
+
+    statusEl.style.background = isLive
+        ? "#25d99a14"
+        : "#ff627d14";
+}
+
+function formatPrice(value) {
+
+    return "$" + Number(value).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 6
+    });
+}
+
+function updateScannerNotice(text) {
+
+    const notice = document.querySelector(
+        "#scanner .notice"
+    );
+
+    if (notice) {
+        notice.textContent = text;
+    }
+}
+
+async function refreshMarkets() {
+
+    try {
+
+        const response = await fetch("/api/market", {
+            cache: "no-store"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Request failed");
+        }
+
+        data.markets.forEach(market => {
+
+            const priceEl = document.getElementById(
+                "price-" + market.symbol
+            );
+
+            const changeEl = document.getElementById(
+                "change-" + market.symbol
+            );
+
+            if (priceEl) {
+                priceEl.textContent = formatPrice(market.price);
+            }
+
+            if (changeEl) {
+
+                if (market.changePct === null) {
+                    changeEl.textContent = "No 24h data";
+                    changeEl.style.color = "";
+                } else {
+                    const sign = market.changePct >= 0 ? "+" : "";
+
+                    changeEl.textContent =
+                        sign + market.changePct.toFixed(2) + "%";
+
+                    changeEl.style.color =
+                        market.changePct >= 0
+                            ? "var(--green)"
+                            : "var(--red)";
+                }
+            }
+
+        });
+
+        const time = new Date().toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+        });
+
+        const missingText = data.missing.length
+            ? " Not found: " + data.missing.join(", ") + "."
+            : "";
+
+        setConnectionStatus(true, "Live");
+
+        updateScannerNotice(
+            "Live prices from Delta (" +
+            data.source.replace("https://", "") +
+            "). Updated " + time + "." +
+            missingText
+        );
+
+    } catch (error) {
+
+        console.error("Market refresh failed:", error);
+
+        setConnectionStatus(false, "Offline");
+
+        updateScannerNotice(
+            "Market data unavailable: " + error.message
+        );
+    }
+}
+
+refreshMarkets();
+setInterval(refreshMarkets, LIVE_REFRESH_MS);
