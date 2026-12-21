@@ -15,6 +15,7 @@ from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 
 from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
 from historical_validation import validate_historical_database
+from historical_investigation import investigate_historical_gaps
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -285,4 +286,17 @@ def validate_stored_historical_data() -> dict[str, Any]:
         raise HTTPException(
             status_code=503,
             detail="Historical database validation failed. Check MongoDB connectivity and server logs.",
+        )
+
+
+
+@app.get("/investigate-historical-gaps")
+def investigate_stored_historical_gaps() -> dict[str, Any]:
+    """Identify missing candle timestamps and probe Delta in read-only mode."""
+    try:
+        return investigate_historical_gaps()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Historical gap investigation failed. Check MongoDB connectivity and server logs.",
         )
