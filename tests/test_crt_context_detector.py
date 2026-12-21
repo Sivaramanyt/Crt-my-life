@@ -21,8 +21,8 @@ class CRTContextDetectorTests(unittest.TestCase):
         self.assertEqual(contexts[0].mitigations[0].mitigated_at_index, 0)
 
     def test_immediately_following_4h_candle_qualifies(self):
-        candles = [c(0, 100, 112, 99, 110), c(1, 110, 111, 100, 105)]
-        level = KeyLevel("fvg", PriceZone(102, 104, "bullish_fvg"), 0)
+        candles = [c(0, 100, 112, 99, 110), c(1, 110, 114, 100, 105)]
+        level = KeyLevel("fvg", PriceZone(113, 114, "bullish_fvg"), 0)
         context = detect_crt_contexts(candles, [level])[0]
         self.assertTrue(context.is_qualified)
         self.assertEqual(context.mitigations[0].mitigated_at_index, 1)
@@ -31,9 +31,9 @@ class CRTContextDetectorTests(unittest.TestCase):
         candles = [
             c(0, 100, 112, 99, 110),
             c(1, 110, 111, 106, 108),
-            c(2, 108, 109, 105, 107),
+            c(2, 108, 115, 105, 107),
         ]
-        level = KeyLevel("order_block", PriceZone(102, 104, "bearish_order_block"), 0)
+        level = KeyLevel("order_block", PriceZone(113, 114, "bearish_order_block"), 0)
         context = detect_crt_contexts(candles, [level])[0]
         self.assertFalse(context.is_qualified)
 
