@@ -148,6 +148,18 @@ def is_displacement(
     return candle.is_bearish and candle.close < confirmed_swing_level
 
 
+def order_block_zone(ob_candle: Candle, side: Side) -> PriceZone:
+    """Return the full wick-to-wick OB range.
+
+    Bullish OBs must be bearish candles; bearish OBs must be bullish candles.
+    """
+    if side == "long" and not ob_candle.is_bearish:
+        raise ValueError("A bullish order block must use a bearish candle")
+    if side == "short" and not ob_candle.is_bullish:
+        raise ValueError("A bearish order block must use a bullish candle")
+    return PriceZone(low=ob_candle.low, high=ob_candle.high, kind=f"{side}_order_block")
+
+
 def find_model1_order_block(prior_candles: Sequence[Candle], side: Side) -> Candle | None:
     """Last opposite-colour candle before the displacement leg."""
     for candle in reversed(prior_candles):
