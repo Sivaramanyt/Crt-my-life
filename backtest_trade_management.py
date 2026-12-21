@@ -97,16 +97,26 @@ def process_trade_candle(
     active_stop = state.active_stop
     midpoint_taken = state.midpoint_taken
 
-    if not midpoint_taken and _midpoint_touched(side, candle, crt_midpoint):
-        partial = min(0.5, remaining)
-        events.append(ExitEvent(candle.time, "crt_midpoint", crt_midpoint, partial))
-        remaining -= partial
-        midpoint_taken = True
-        active_stop = levels.entry_price
+    midpoint_hit = not midpoint_taken and _midpoint_touched(side, candle, crt_midpoint)
+    target_hit = _target_touched(side, candle, levels.target_price)
 
-    if remaining > 0 and _target_touched(side, candle, levels.target_price):
+    # If 3R is reached while midpoint is not reached, close the full position.
+    # When both levels are inside the same OHLC candle, retain the documented
+    # conservative milestone ordering: midpoint partial first, then 3R.
+    if target_hit and not midpoint_hit:
         events.append(ExitEvent(candle.time, "target_3r", levels.target_price, remaining))
         remaining = 0.0
+    else:
+        if midpoint_hit:
+            partial = min(0.5, remaining)
+            events.append(ExitEvent(candle.time, "crt_midpoint", crt_midpoint, partial))
+            remaining -= partial
+            midpoint_taken = True
+            active_stop = levels.entry_price
+
+        if remaining > 0 and target_hit:
+            events.append(ExitEvent(candle.time, "target_3r", levels.target_price, remaining))
+            remaining = 0.0
 
     closed = remaining <= 0
     return (
