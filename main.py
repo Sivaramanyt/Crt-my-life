@@ -14,6 +14,7 @@ import requests
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 
 from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
+from historical_validation import validate_historical_database
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -273,3 +274,15 @@ def validate_market_data() -> dict[str, Any]:
         "results": results,
         "note": "A successful API response is not proof that all candles are gap-free. Review warnings before backtesting.",
     }
+
+
+@app.get("/validate-historical-data")
+def validate_stored_historical_data() -> dict[str, Any]:
+    """Validate all stored 12-month candles in MongoDB without changing them."""
+    try:
+        return validate_historical_database()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Historical database validation failed. Check MongoDB connectivity and server logs.",
+        )
