@@ -1,6 +1,7 @@
 import unittest
 
-from strategy_engine import (\n    order_block_zone,
+from strategy_engine import (
+    order_block_zone,
     Candle, PriceZone, bearish_smt, bullish_smt, cisd_confirmed,
     confirmed_pivot, crt_midpoint, detect_fvg, detect_tbs,
     fvg_mitigated_on_first_entry, is_displacement, is_thick_crt_candle,
