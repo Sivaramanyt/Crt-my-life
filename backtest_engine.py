@@ -83,7 +83,7 @@ def analyze_candle_series(
         if leading_missing:
             missing_ranges.insert(0, {
                 "start": expected_start,
-                "end": min(first, expected_end),
+                "end": min(first if first is not None else expected_end, expected_end),
                 "missing_candles": leading_missing,
             })
         if trailing_missing:
