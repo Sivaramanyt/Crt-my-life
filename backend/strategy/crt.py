@@ -1,205 +1,214 @@
 """
-backend/strategy/crt.py
-Step 1 of the CRT-TBS strategy: 4H CRT candle and key-level check.
-Pure Python, no third-party packages. Times are UTC unix seconds.
+crt.py - 4H CRT candle and key-level detection.
 
-Candle rows: dicts with time (candle OPEN time), open, high, low, close.
+Rules:
+- CRT candle: closed 4H candle whose body is bigger than BOTH its upper and lower wick.
+- Direction: bullish if the CRT candle is bullish, bearish if it is bearish.
+- Key level must match CRT direction:
+    bullish CRT -> FVG_BULL, OB_BULL
+    bearish CRT -> FVG_BEAR, OB_BEAR
+  Swing highs/lows are detected but never match a direction, so they are not used.
+- Key level must form before the CRT candle and stay fresh
+  (no touch or inversion between formation and the CRT candle).
+- Key level must be mitigated (any wick touch) by the CRT candle or the 2nd candle after it.
+  A 3rd or later candle does not count.
+- IFVG (zone closed through against its direction) is invalid.
+- Only closed candles are used.
 """
 
 from dataclasses import dataclass
-from typing import List, Dict, Any
 
 STEP_4H = 4 * 3600
+SWING_SIDE_CANDLES = 2
+STRUCTURE_LOOKBACK = 10
+REQUIRE_FRESH_KEY_LEVEL = True
 
-# Owner-approved defaults (answers 1A to 6A)
-SWING_SIDE_CANDLES = 2           # swing high/low = 2 candles on each side
-STRUCTURE_LOOKBACK = 10          # structure break = close beyond previous 10 candles
-
-# Assumptions to confirm with owner
-REQUIRE_FRESH_KEY_LEVEL = True   # key level must not be touched before the CRT candle
+BULLISH_KEY = {"FVG_BULL", "OB_BULL"}
+BEARISH_KEY = {"FVG_BEAR", "OB_BEAR"}
 
 
 @dataclass
 class Candle:
-    time: int
+    time: int       # open time, unix seconds (UTC)
     open: float
     high: float
     low: float
     close: float
 
     @property
-    def bullish(self) -> bool:
+    def bullish(self):
         return self.close > self.open
 
     @property
-    def bearish(self) -> bool:
+    def bearish(self):
         return self.close < self.open
 
 
 @dataclass
 class Zone:
-    kind: str          # OB_BULL, OB_BEAR, FVG_BULL, FVG_BEAR, SWING_HIGH, SWING_LOW
+    kind: str        # FVG_BULL, FVG_BEAR, OB_BULL, OB_BEAR, SWING_HIGH, SWING_LOW
     low: float
     high: float
-    formed_at: int     # index of the candle that completes the zone
+    formed_at: int   # index of the candle that made the zone known
 
 
-def to_candles(rows: List[Dict[str, Any]]) -> List[Candle]:
-    return [
-        Candle(int(r["time"]), float(r["open"]), float(r["high"]),
-               float(r["low"]), float(r["close"]))
-        for r in rows
-    ]
+def to_candles(rows):
+    out = []
+    for r in rows:
+        out.append(Candle(
+            time=int(r["time"]),
+            open=float(r["open"]),
+            high=float(r["high"]),
+            low=float(r["low"]),
+            close=float(r["close"]),
+        ))
+    out.sort(key=lambda c: c.time)
+    return out
 
 
 def closed_only(candles, step, now_ts):
-    """Drop candles whose period has not ended yet."""
     return [c for c in candles if c.time + step <= now_ts]
 
 
-def is_thick(c: Candle) -> bool:
-    """Body must be bigger than the upper wick AND the lower wick."""
+def is_thick(c):
     body = abs(c.close - c.open)
     upper = c.high - max(c.open, c.close)
     lower = min(c.open, c.close) - c.low
     return body > upper and body > lower
 
 
-def touches(c: Candle, low: float, high: float) -> bool:
-    return c.high >= low and c.low <= high
+def touches(c, low, high):
+    return c.low <= high and c.high >= low
 
 
-def is_inverted(zone: Zone, c: Candle) -> bool:
-    """An FVG is inverted once a candle closes through its far edge (IFVG)."""
-    if zone.kind == "FVG_BULL":
+def is_inverted(zone, c):
+    """A candle closing fully through the zone against its direction."""
+    if zone.kind.endswith("BULL"):
         return c.close < zone.low
-    if zone.kind == "FVG_BEAR":
+    if zone.kind.endswith("BEAR"):
         return c.close > zone.high
     return False
 
 
-# ---------- Key level detection ----------
+def zone_matches_direction(zone, direction):
+    """direction is the CRT direction: 'bullish' or 'bearish'."""
+    if direction == "bullish":
+        return zone.kind in BULLISH_KEY
+    if direction == "bearish":
+        return zone.kind in BEARISH_KEY
+    return False
+
 
 def find_fvgs(cs, before):
     zones = []
-    for i in range(2, before):
-        c1, c3 = cs[i - 2], cs[i]
-        if c1.high < c3.low:
-            zones.append(Zone("FVG_BULL", c1.high, c3.low, i))
-        elif c1.low > c3.high:
-            zones.append(Zone("FVG_BEAR", c3.high, c1.low, i))
-    return zones
-
-
-def _last_opposite(cs, k, want_bearish):
-    for j in range(k - 1, -1, -1):
-        if k - j > STRUCTURE_LOOKBACK:
+    for i in range(len(cs) - 2):
+        m = i + 2
+        if m >= before:
             break
-        if want_bearish and cs[j].bearish:
-            return j
-        if not want_bearish and cs[j].bullish:
-            return j
-    return None
+        a, c = cs[i], cs[m]
+        if a.high < c.low:
+            zones.append(Zone("FVG_BULL", a.high, c.low, m))
+        elif a.low > c.high:
+            zones.append(Zone("FVG_BEAR", c.high, a.low, m))
+    return zones
 
 
 def find_order_blocks(cs, before):
     zones = []
-    for k in range(STRUCTURE_LOOKBACK, before):
-        window = cs[k - STRUCTURE_LOOKBACK:k]
-        ck = cs[k]
-        if ck.close > max(c.high for c in window):      # bullish structure break
-            j = _last_opposite(cs, k, want_bearish=True)
-            if j is not None:
-                zones.append(Zone("OB_BULL", cs[j].low, cs[j].high, k))
-        elif ck.close < min(c.low for c in window):     # bearish structure break
-            j = _last_opposite(cs, k, want_bearish=False)
-            if j is not None:
-                zones.append(Zone("OB_BEAR", cs[j].low, cs[j].high, k))
+    for k in range(STRUCTURE_LOOKBACK, min(before, len(cs))):
+        c = cs[k]
+        prior = cs[k - STRUCTURE_LOOKBACK:k]
+        if c.bullish and c.close > max(p.high for p in prior):
+            kind = "OB_BULL"
+            want_bearish = True    # OB = last bearish candle before the break
+        elif c.bearish and c.close < min(p.low for p in prior):
+            kind = "OB_BEAR"
+            want_bearish = False   # OB = last bullish candle before the break
+        else:
+            continue
+        for j in range(k - 1, -1, -1):
+            ob = cs[j]
+            if (want_bearish and ob.bearish) or (not want_bearish and ob.bullish):
+                zones.append(Zone(kind, ob.low, ob.high, k))
+                break
     return zones
 
 
 def find_swings(cs, before):
     zones = []
     s = SWING_SIDE_CANDLES
-    for i in range(s, before - s):
+    for i in range(s, min(before, len(cs)) - s):
         c = cs[i]
         neighbours = cs[i - s:i] + cs[i + 1:i + 1 + s]
-        if all(c.high > n.high for n in neighbours):
+        if all(c.high > p.high for p in neighbours):
             zones.append(Zone("SWING_HIGH", c.high, c.high, i + s))
-        if all(c.low < n.low for n in neighbours):
+        if all(c.low < p.low for p in neighbours):
             zones.append(Zone("SWING_LOW", c.low, c.low, i + s))
     return zones
 
 
 def find_key_levels(cs, crt_idx):
-    zones = (find_fvgs(cs, crt_idx)
-             + find_order_blocks(cs, crt_idx)
-             + find_swings(cs, crt_idx))
-    zones.sort(key=lambda z: z.formed_at, reverse=True)   # nearest first
-    return zones
+    return (find_fvgs(cs, crt_idx)
+            + find_order_blocks(cs, crt_idx)
+            + find_swings(cs, crt_idx))
 
 
-def key_level_ok(zone, cs, crt_idx):
-    """Zone must be formed before the CRT candle, untouched (if fresh rule on), not inverted."""
-    for j in range(zone.formed_at + 1, crt_idx):
-        c = cs[j]
-        if REQUIRE_FRESH_KEY_LEVEL and touches(c, zone.low, zone.high):
-            return False
-        if is_inverted(zone, c):
-            return False
-    return True
-
-
-# ---------- CRT check ----------
-
-def check_crt(cs, idx):
-    c = cs[idx]
-    result = {
-        "crt_time": c.time,
-        "direction": "bullish" if c.bullish else "bearish",
-        "crt_high": c.high,
-        "crt_low": c.low,
-        "crt_50": (c.high + c.low) / 2,
-        "key_level": None,
-        "key_low": None,
-        "key_high": None,
-        "mitigated_by": None,
-        "status": "rejected",
-        "reason": "",
+def _result(crt, status, reason="", zone=None, mitigated_by=None):
+    return {
+        "crt_time": crt.time,
+        "direction": "bullish" if crt.bullish else "bearish",
+        "crt_high": crt.high,
+        "crt_low": crt.low,
+        "crt_50": (crt.high + crt.low) / 2,
+        "key_level": zone.kind if zone else None,
+        "key_low": zone.low if zone else None,
+        "key_high": zone.high if zone else None,
+        "mitigated_by": mitigated_by,
+        "status": status,
+        "reason": reason,
     }
 
-    if idx + 1 >= len(cs):
-        result["status"] = "pending"
-        result["reason"] = "waiting for 2nd candle to close"
-        return result
 
-    zones = find_key_levels(cs, idx)
+def check_crt(cs, idx):
+    crt = cs[idx]
+    direction = "bullish" if crt.bullish else "bearish"
+    has_2nd = idx + 1 < len(cs)
+
+    zones = [z for z in find_key_levels(cs, idx)
+             if zone_matches_direction(z, direction)]
     if not zones:
-        result["reason"] = "no key level before CRT candle"
-        return result
+        return _result(crt, "rejected", "no key level before CRT candle")
+
+    zones.sort(key=lambda z: z.formed_at, reverse=True)  # most recent first
 
     for zone in zones:
-        for touch_idx, label in ((idx, "CRT candle"), (idx + 1, "2nd candle")):
-            if touches(cs[touch_idx], zone.low, zone.high) and key_level_ok(zone, cs, idx):
-                result.update(
-                    status="valid",
-                    key_level=zone.kind,
-                    key_low=zone.low,
-                    key_high=zone.high,
-                    mitigated_by=label,
-                    reason="",
-                )
-                return result
+        # Freshness: no touch or inversion between formation and CRT candle.
+        if REQUIRE_FRESH_KEY_LEVEL:
+            stale = any(
+                touches(cs[j], zone.low, zone.high) or is_inverted(zone, cs[j])
+                for j in range(zone.formed_at + 1, idx)
+            )
+            if stale:
+                continue
 
-    result["reason"] = "no valid key level mitigated by CRT or 2nd candle"
-    return result
+        # Mitigation: CRT candle, or the 2nd candle after it.
+        if is_inverted(zone, crt):
+            continue  # IFVG, invalid
+        if touches(crt, zone.low, zone.high):
+            return _result(crt, "valid", "", zone, "CRT candle")
+        if has_2nd:
+            c2 = cs[idx + 1]
+            if is_inverted(zone, c2):
+                continue
+            if touches(c2, zone.low, zone.high):
+                return _result(crt, "valid", "", zone, "2nd candle")
+
+    if not has_2nd:
+        return _result(crt, "pending", "waiting for 2nd candle to close")
+    return _result(crt, "rejected",
+                   "no valid key level mitigated by CRT or 2nd candle")
 
 
 def scan_crt(rows, now_ts):
-    """Return a result for every thick closed 4H candle (valid, rejected or pending)."""
     cs = closed_only(to_candles(rows), STEP_4H, now_ts)
-    results = []
-    for idx, c in enumerate(cs):
-        if is_thick(c):
-            results.append(check_crt(cs, idx))
-    return results
+    return [check_crt(cs, i) for i in range(len(cs)) if is_thick(cs[i])]
