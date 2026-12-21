@@ -17,6 +17,7 @@ from historical_data import historical_sync_status, run_historical_sync, start_h
 from historical_validation import validate_historical_database
 from historical_investigation import investigate_historical_gaps
 from backtest_engine import xrpusd_backtest_readiness
+from historical_gap_repair import repair_historical_gaps
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -313,3 +314,22 @@ def get_xrpusd_backtest_readiness() -> dict[str, Any]:
             status_code=503,
             detail="XRPUSD backtest readiness check failed. Check MongoDB connectivity and server logs.",
         )
+
+@app.post("/historical-data/repair-gaps")
+def repair_stored_historical_gaps(
+    x_sync_token: str | None = Header(default=None, alias="X-Sync-Token"),
+) -> dict[str, Any]:
+    """Explicitly recover only missing candles returned and validated by Delta."""
+    expected_token = os.getenv("HISTORICAL_SYNC_TOKEN")
+    if not expected_token:
+        raise HTTPException(status_code=503, detail="Historical sync token is not configured")
+    if not x_sync_token or not secrets.compare_digest(x_sync_token, expected_token):
+        raise HTTPException(status_code=403, detail="Invalid sync token")
+    try:
+        return repair_historical_gaps()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Historical gap recovery failed. Check MongoDB connectivity and server logs.",
+        )
+
