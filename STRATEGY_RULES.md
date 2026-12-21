@@ -26,8 +26,9 @@ This document records the user-approved strategy definitions. The engine is rese
 - FVG mitigation occurs on first entry into the gap; full fill is not required.
 
 ## Order blocks and displacement
-- Bullish OB: last bearish candle before a strong upward move.
-- Bearish OB: last bullish candle before a strong downward move.
+- Bullish OB: last bearish candle before a strong upward move; its zone is the full wick-to-wick range (low to high).
+- Bearish OB: last bullish candle before a strong downward move; its zone is the full wick-to-wick range (low to high).
+- Any price entry into that full-range OB zone counts as mitigation; the entire zone does not need to be traversed.
 - The displacement candle body must be at least 1.5 times the average body of the preceding 10 candles and close beyond the previous confirmed swing high/low.
 - Swing high/low uses a 3-candle pivot; the pivot is confirmed only after its right-hand candle closes.
 
@@ -71,7 +72,6 @@ This document records the user-approved strategy definitions. The engine is rese
 - Run sensitivity comparisons at 0.5%, 1%, and 2% risk as well as the approved 1% baseline.
 
 ## Implementation notes / unresolved details
-- OB zone bounds (full candle range versus body) still need an explicit decision before key-level overlap is used for OB mitigation.
 - The exact swing lookback/selection policy when multiple confirmed pivots exist needs to be deterministic and documented.
 - The exact fill model for maker limit orders and how slippage applies to limit orders must be conservative and must not imply fills merely because a candle's range touches a price.
 - Contract-value/quantity conversion and fee calculation must be verified for every product before interpreting USD risk or P&L.
