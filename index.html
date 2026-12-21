@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#090d18">
+
+    <title>CRT MY LIFE</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header class="header">
+
+    <div class="brand">
+        <div class="logo">C</div>
+
+        <div>
+            <h1>CRT<span>CRT MY LIFE</span></h1>
+            <p>DELTA EXCHANGE</p>
+        </div>
+    </div>
+
+    <div class="status">
+        <span class="dot"></span>
+        Offline
+    </div>
+
+</header>
+
+<main>
+
+    <section id="dashboard" class="page active">
+
+        <div class="page-heading">
+            <div>
+                <h2>Overview</h2>
+                <p id="currentDate"></p>
+            </div>
+
+            <span class="paper-badge">
+                PAPER MODE
+            </span>
+        </div>
+
+        <div class="balance-card">
+
+            <div class="balance-top">
+                <span>Account Balance</span>
+                <span>USD</span>
+            </div>
+
+            <h2 id="balance">$—</h2>
+
+            <p class="muted">
+                Waiting for account connection
+            </p>
+
+            <div class="balance-bottom">
+
+                <div>
+                    <p>Today's P&L</p>
+                    <strong id="dailyPnl">—</strong>
+                </div>
+
+                <div>
+                    <p>Total P&L</p>
+                    <strong id="totalPnl">—</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="stats-grid">
+
+            <div class="stat-card">
+                <p>Win Rate</p>
+                <h3 id="winRate">—</h3>
+                <small>Closed trades</small>
+            </div>
+
+            <div class="stat-card">
+                <p>Profit Factor</p>
+                <h3 id="profitFactor">—</h3>
+                <small>Net performance</small>
+            </div>
+
+            <div class="stat-card">
+                <p>Max Drawdown</p>
+                <h3 id="drawdown">—</h3>
+                <small>Peak to trough</small>
+            </div>
+
+            <div class="stat-card">
+                <p>Total Trades</p>
+                <h3 id="totalTrades">—</h3>
+                <small>All instruments</small>
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Equity Curve</h3>
+                <span class="tag">ALL TIME</span>
+            </div>
+
+            <div class="chart-placeholder">
+
+                <div class="chart-icon">↗</div>
+
+                <p>No performance data yet</p>
+
+                <small>
+                    Equity history will appear here
+                </small>
+
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Active Position</h3>
+                <span class="tag">MAX 1</span>
+            </div>
+
+            <div id="activePosition" class="empty">
+
+                <div class="empty-icon">◎</div>
+
+                <p>Position data unavailable</p>
+
+                <small>
+                    Trading engine not connected
+                </small>
+
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Daily Trading Limits</h3>
+                <span class="tag">NEW YORK</span>
+            </div>
+
+            <div class="row">
+                <span>Maximum trades</span>
+                <strong>2</strong>
+            </div>
+
+            <div class="row">
+                <span>After first win</span>
+                <strong class="green">Stop trading</strong>
+            </div>
+
+            <div class="row">
+                <span>After first loss</span>
+                <strong>1 more trade</strong>
+            </div>
+
+            <div class="row">
+                <span>After second loss</span>
+                <strong class="red">Stop trading</strong>
+            </div>
+
+            <div class="row">
+                <span>New York time</span>
+                <strong id="nyTime">—</strong>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section id="scanner" class="page">
+
+        <div class="page-heading">
+            <div>
+                <h2>Market Scanner</h2>
+                <p>4H CRT • 15M Entry</p>
+            </div>
+        </div>
+
+        <div class="notice">
+            Market data is not connected yet.
+        </div>
+
+        <div id="marketList"></div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>SMT Reference</h3>
+                <span class="tag">REFERENCE</span>
+            </div>
+
+            <div class="row">
+                <strong>BTCUSD</strong>
+                <span class="muted">Analysis only</span>
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Strategy Confirmation</h3>
+            </div>
+
+            <div id="checks"></div>
+
+        </div>
+
+    </section>
+
+    <section id="trades" class="page">
+
+        <div class="page-heading">
+            <div>
+                <h2>Trade History</h2>
+                <p>Entries, exits and performance</p>
+            </div>
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Pending Orders</h3>
+            </div>
+
+            <div class="empty">
+                <div class="empty-icon">◷</div>
+                <p>Order data unavailable</p>
+                <small>Limit order expiry: 3 hours</small>
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Completed Trades</h3>
+            </div>
+
+            <div class="empty">
+                <div class="empty-icon">≡</div>
+                <p>No trade history available</p>
+                <small>
+                    Completed trades will appear here
+                </small>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section id="backtest" class="page">
+
+        <div class="page-heading">
+            <div>
+                <h2>Backtesting</h2>
+                <p>Historical strategy analysis</p>
+            </div>
+        </div>
+
+        <div class="card">
+
+            <h3>Backtest Configuration</h3>
+
+            <label for="period">
+                Historical period
+            </label>
+
+            <select id="period">
+                <option value="30">30 Days</option>
+                <option value="90">90 Days</option>
+                <option value="180">6 Months</option>
+                <option value="365" selected>1 Year</option>
+                <option value="730">2 Years</option>
+            </select>
+
+            <label for="capital">
+                Starting balance (USD)
+            </label>
+
+            <input
+                id="capital"
+                type="number"
+                min="1"
+                value="1000"
+            >
+
+            <label for="risk">
+                Simulated risk per trade
+            </label>
+
+            <select id="risk">
+                <option value="0.5">0.5%</option>
+                <option value="1" selected>1%</option>
+                <option value="2">2%</option>
+            </select>
+
+            <label for="pair">
+                Trading pair
+            </label>
+
+            <select id="pair">
+                <option value="ALL">All 6 pairs</option>
+                <option>XRPUSD</option>
+                <option>SUIUSD</option>
+                <option>TRXUSD</option>
+                <option>ADAUSD</option>
+                <option>LINKUSD</option>
+                <option>XAUTUSD</option>
+            </select>
+
+            <button class="primary-btn" disabled>
+                Run Backtest
+            </button>
+
+            <p class="helper">
+                Backtesting engine is not connected yet.
+            </p>
+
+        </div>
+
+        <div class="card">
+
+            <h3>Backtest Results</h3>
+
+            <div class="empty">
+                <div class="empty-icon">↗</div>
+                <p>No backtest results</p>
+                <small>
+                    Results will include fees and slippage.
+                </small>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section id="settings" class="page">
+
+        <div class="page-heading">
+            <div>
+                <h2>Strategy Settings</h2>
+                <p>CRT + TBS Configuration</p>
+            </div>
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>Strategy Rules</h3>
+                <span class="tag">V1.4 DRAFT</span>
+            </div>
+
+            <div id="strategySettings"></div>
+
+        </div>
+
+        <div class="card">
+
+            <div class="card-title">
+                <h3>System Connections</h3>
+            </div>
+
+            <div class="row">
+                <span>Delta Exchange</span>
+                <span class="yellow">Not connected</span>
+            </div>
+
+            <div class="row">
+                <span>Trading Engine</span>
+                <span class="yellow">Not connected</span>
+            </div>
+
+            <div class="row">
+                <span>Supabase</span>
+                <span class="yellow">Not connected</span>
+            </div>
+
+            <div class="row">
+                <span>Telegram</span>
+                <span class="yellow">Not connected</span>
+            </div>
+
+        </div>
+
+        <div class="card">
+
+            <h3>Trading Mode</h3>
+
+            <div class="row">
+                <span>Paper trading</span>
+                <span class="yellow">Not running</span>
+            </div>
+
+            <div class="row">
+                <span>Live trading</span>
+                <span class="red">Locked</span>
+            </div>
+
+            <p class="helper">
+                Live execution requires completed testing,
+                risk configuration and explicit approval.
+            </p>
+
+        </div>
+
+    </section>
+
+</main>
+
+<nav class="bottom-nav">
+
+    <button class="nav-item active" data-page="dashboard">
+        <span>⌂</span>
+        <small>Home</small>
+    </button>
+
+    <button class="nav-item" data-page="scanner">
+        <span>◎</span>
+        <small>Scanner</small>
+    </button>
+
+    <button class="nav-item" data-page="trades">
+        <span>⇄</span>
+        <small>Trades</small>
+    </button>
+
+    <button class="nav-item" data-page="backtest">
+        <span>▥</span>
+        <small>Backtest</small>
+    </button>
+
+    <button class="nav-item" data-page="settings">
+        <span>⚙</span>
+        <small>Settings</small>
+    </button>
+
+</nav>
+
+<script src="app.js"></script>
+
+</body>
+</html>
