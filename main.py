@@ -168,6 +168,47 @@ def health() -> dict[str, str]:
     return {"status": "healthy", "mode": "read-only", "trading": "disabled"}
 
 
+@app.get("/health/database")
+def database_health() -> dict[str, Any]:
+    """Check MongoDB connectivity without exposing credentials or stored data."""
+    mongo_uri = os.getenv("MONGODB_URI")
+    if not mongo_uri:
+        return {
+            "status": "not_configured",
+            "configured": False,
+            "mode": "read-only",
+            "trading_enabled": False,
+        }
+
+    try:
+        from pymongo import MongoClient
+
+        client = MongoClient(
+            mongo_uri,
+            serverSelectionTimeoutMS=5000,
+            connectTimeoutMS=5000,
+            appname="CRT-TBS-ReadOnly-HealthCheck",
+        )
+        client.admin.command("ping")
+        database_name = os.getenv("MONGODB_DATABASE", "crt_tbs")
+        client.close()
+        return {
+            "status": "connected",
+            "configured": True,
+            "database": database_name,
+            "mode": "read-only",
+            "trading_enabled": False,
+        }
+    except Exception:
+        return {
+            "status": "connection_failed",
+            "configured": True,
+            "message": "MongoDB ping failed. Check the Koyeb MONGODB_URI and Atlas network access.",
+            "mode": "read-only",
+            "trading_enabled": False,
+        }
+
+
 @app.get("/validate-market-data")
 def validate_market_data() -> dict[str, Any]:
     results = []
