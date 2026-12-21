@@ -18,11 +18,13 @@ PROJECTION = {
 def analyze_candles(
     documents: list[dict[str, Any]], interval: int,
     expected_start: int | None = None, expected_end: int | None = None,
+    sync_status: str | None = None,
 ) -> dict[str, Any]:
-    """Analyze an ascending timestamp sequence without modifying source documents."""
+    """Analyze timestamp order and candle integrity without modifying source documents."""
     count = len(documents)
     invalid = duplicates = misaligned = out_of_range = 0
     interior_missing = 0
+    chronological_order = True
     previous: int | None = None
     first: int | None = None
     last: int | None = None
@@ -51,7 +53,9 @@ def analyze_candles(
         if previous is not None:
             if stamp == previous:
                 duplicates += 1
-            elif stamp > previous:
+            elif stamp < previous:
+                chronological_order = False
+            else:
                 interior_missing += max(0, (stamp - previous) // interval - 1)
         if first is None:
             first = stamp
@@ -68,6 +72,7 @@ def analyze_candles(
         else:
             leading_missing = expected_count
     missing = interior_missing + leading_missing + trailing_missing
+    sync_completed = sync_status is None or sync_status == "completed"
     return {
         "documents": count,
         "invalid_ohlcv": invalid,
@@ -81,8 +86,11 @@ def analyze_candles(
         "expected_candles": expected_count,
         "first_timestamp": first,
         "last_timestamp": last,
-        "chronological_order": True,
-        "ok": count > 0 and not any((invalid, duplicates, misaligned, out_of_range, missing)),
+        "chronological_order": chronological_order,
+        "sync_status": sync_status,
+        "sync_completed": sync_completed,
+        "ok": count > 0 and chronological_order and sync_completed
+        and not any((invalid, duplicates, misaligned, out_of_range, missing)),
     }
 
 
@@ -113,11 +121,11 @@ def validate_historical_database() -> dict[str, Any]:
                     list(cursor), interval,
                     int(expected_start) if expected_start is not None else None,
                     int(expected_end) if expected_end is not None else None,
+                    state.get("status", "missing"),
                 )
                 report.update({
                     "symbol": symbol,
                     "resolution": resolution,
-                    "sync_status": state.get("status", "missing"),
                 })
                 results.append(report)
 
