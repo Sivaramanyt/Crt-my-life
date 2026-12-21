@@ -60,7 +60,7 @@ class StrategyEdgeCaseTests(unittest.TestCase):
         pivot = confirmed_pivot(candles, 1)
         self.assertEqual((pivot.kind, pivot.price, pivot.confirmed_at_index), ("low", 5, 2))
         self.assertIsNone(confirmed_pivot(candles, 0))
-        self.assertIsNone(confirmed_pivot(candles, 1) if len(candles) < 3 else None)
+        self.assertIsNone(confirmed_pivot(candles[:2], 1))
 
     def test_bearish_displacement_and_rejected_non_break(self):
         bodies = [1.0] * 10
