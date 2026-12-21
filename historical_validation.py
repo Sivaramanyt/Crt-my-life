@@ -86,7 +86,7 @@ def analyze_candles(
         "expected_candles": expected_count,
         "first_timestamp": first,
         "last_timestamp": last,
-        "chronological_order": chronological_order,
+        "input_order_chronological": chronological_order,
         "sync_status": sync_status,
         "sync_completed": sync_completed,
         "ok": count > 0 and chronological_order and sync_completed
