@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
 from historical_validation import validate_historical_database
 from historical_investigation import investigate_historical_gaps
+from backtest_engine import xrpusd_backtest_readiness
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -299,4 +300,16 @@ def investigate_stored_historical_gaps() -> dict[str, Any]:
         raise HTTPException(
             status_code=503,
             detail="Historical gap investigation failed. Check MongoDB connectivity and server logs.",
+        )
+
+
+@app.get("/backtest/xrpusd/readiness")
+def get_xrpusd_backtest_readiness() -> dict[str, Any]:
+    """Report XRPUSD 12-month candle readiness; this does not run a backtest."""
+    try:
+        return xrpusd_backtest_readiness()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="XRPUSD backtest readiness check failed. Check MongoDB connectivity and server logs.",
         )
