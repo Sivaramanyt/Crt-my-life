@@ -90,3 +90,5 @@ class StrategyPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Tests intentionally use unittest to match the repository CI runner.
