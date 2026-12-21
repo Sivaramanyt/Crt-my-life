@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_engine import (
+from strategy_engine import (\n    order_block_zone,
     Candle, PriceZone, bearish_smt, bullish_smt, cisd_confirmed,
     confirmed_pivot, crt_midpoint, detect_fvg, detect_tbs,
     fvg_mitigated_on_first_entry, is_displacement, is_thick_crt_candle,
@@ -16,6 +16,15 @@ class StrategyEngineTests(unittest.TestCase):
 
     def test_crt_midpoint(self):
         self.assertEqual(crt_midpoint(110, 90), 100)
+
+    def test_order_block_zone_uses_full_wick_to_wick_range(self):
+        bearish_ob = Candle(1, 105, 108, 98, 100)
+        zone = order_block_zone(bearish_ob, "long")
+        self.assertEqual((zone.low, zone.high, zone.kind), (98, 108, "long_order_block"))
+
+    def test_order_block_rejects_wrong_candle_colour(self):
+        with self.assertRaises(ValueError):
+            order_block_zone(Candle(1, 100, 105, 99, 104), "long")
 
     def test_bullish_and_bearish_fvg(self):
         bullish = detect_fvg(Candle(1, 10, 11, 9, 10), Candle(2, 10, 13, 10, 12), Candle(3, 13, 15, 12, 14))
