@@ -46,9 +46,8 @@ class Model1DetectorTests(unittest.TestCase):
         rows = valid_long_series()
         rows[10] = candle(10, 101, 102, 99, 100)  # later bearish candle
         result = detect_model1_for_displacement(rows, tbs_event(), 14, 101)
-        self.assertEqual(result.model1_index, 10)
-        self.assertEqual(result.candles_between_tbs_and_model1, 9)
-        # Later candle is last, but its TBS spacing is invalid, so no setup.
+        # The later opposite-colour candle is Model #1, but its 9-candle
+        # separation from TBS violates the approved 2–6 candle window.
         self.assertIsNone(result)
 
     def test_displacement_without_structure_close_is_rejected(self):
