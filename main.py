@@ -1,0 +1,197 @@
+"""Read-only market-data validator for the CRT-TBS project.
+
+This service only reads public Delta Exchange India endpoints.
+It does not create, amend, or cancel orders.
+"""
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+
+import requests
+from fastapi import FastAPI, HTTPException
+
+BASE_URL = "https://api.india.delta.exchange"
+SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
+TIMEFRAMES = {"15m": 900, "4h": 14_400}
+HTTP_TIMEOUT = 15
+
+app = FastAPI(
+    title="CRT-TBS Market Data Validator",
+    version="0.1.0",
+    description="Read-only public market-data checks. No trading endpoints are implemented.",
+)
+
+
+def get_json(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    response = requests.get(
+        f"{BASE_URL}{path}",
+        params=params,
+        timeout=HTTP_TIMEOUT,
+        headers={"Accept": "application/json", "User-Agent": "CRT-TBS-MarketDataValidator/0.1"},
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Exchange returned a non-object JSON response")
+    if payload.get("success") is not True:
+        raise ValueError(f"Exchange response success flag was not true: {payload}")
+    return payload
+
+
+def validate_product(symbol: str) -> dict[str, Any]:
+    try:
+        payload = get_json(f"/v2/products/{symbol}")
+        product = payload.get("result")
+        if not isinstance(product, dict):
+            raise ValueError("Missing product result object")
+        return {
+            "ok": True,
+            "symbol": product.get("symbol"),
+            "product_id": product.get("id"),
+            "state": product.get("state"),
+            "trading_status": product.get("trading_status"),
+            "contract_type": product.get("contract_type"),
+            "tick_size": product.get("tick_size"),
+            "maker_commission_rate": product.get("maker_commission_rate"),
+            "taker_commission_rate": product.get("taker_commission_rate"),
+            "warnings": [
+                "Product is not marked operational"
+            ] if product.get("trading_status") != "operational" else [],
+        }
+    except Exception as exc:
+        return {"ok": False, "symbol": symbol, "error": str(exc)}
+
+
+def validate_candles(symbol: str, resolution: str, interval_seconds: int) -> dict[str, Any]:
+    now = int(time.time())
+    # Request a useful sample while staying well below common candle-count limits.
+    lookback = 2 * 24 * 3600 if resolution == "15m" else 14 * 24 * 3600
+    start = now - lookback
+    try:
+        payload = get_json(
+            "/v2/history/candles",
+            params={
+                "resolution": resolution,
+                "symbol": symbol,
+                "start": start,
+                "end": now,
+            },
+        )
+        raw = payload.get("result")
+        if not isinstance(raw, list):
+            raise ValueError("Missing candle result array")
+
+        parsed: list[dict[str, Any]] = []
+        invalid_rows = 0
+        for row in raw:
+            try:
+                stamp = int(row["time"])
+                o, h, low, c, volume = (
+                    float(row["open"]),
+                    float(row["high"]),
+                    float(row["low"]),
+                    float(row["close"]),
+                    float(row["volume"]),
+                )
+                if not all(map(lambda x: x == x and abs(x) != float("inf"), (o, h, low, c, volume))):
+                    raise ValueError("Non-finite OHLCV value")
+                if low > min(o, c) or h < max(o, c) or low > h or volume < 0:
+                    raise ValueError("Invalid OHLCV relationships")
+                parsed.append({"time": stamp, "open": o, "high": h, "low": low, "close": c, "volume": volume})
+            except (KeyError, TypeError, ValueError, OverflowError):
+                invalid_rows += 1
+
+        # Delta timestamps represent candle start times. A candle is usable only
+        # after its full interval has elapsed.
+        closed = [c for c in parsed if c["time"] + interval_seconds <= now]
+        closed.sort(key=lambda c: c["time"])
+
+        timestamps = [c["time"] for c in closed]
+        duplicate_count = len(timestamps) - len(set(timestamps))
+        unique_times = sorted(set(timestamps))
+        gap_count = sum(
+            1 for left, right in zip(unique_times, unique_times[1:])
+            if right - left > interval_seconds
+        )
+        latest_age = now - (unique_times[-1] + interval_seconds) if unique_times else None
+
+        warnings = []
+        if invalid_rows:
+            warnings.append(f"{invalid_rows} malformed candle row(s) ignored")
+        if duplicate_count:
+            warnings.append(f"{duplicate_count} duplicate timestamp(s) found")
+        if gap_count:
+            warnings.append(f"{gap_count} interval gap(s) found; inspect before backtesting")
+        if not closed:
+            warnings.append("No fully closed candles returned")
+
+        ok = bool(closed) and invalid_rows == 0 and duplicate_count == 0
+        return {
+            "ok": ok,
+            "symbol": symbol,
+            "resolution": resolution,
+            "raw_rows": len(raw),
+            "valid_rows": len(parsed),
+            "closed_rows": len(closed),
+            "invalid_rows": invalid_rows,
+            "duplicate_timestamps": duplicate_count,
+            "gaps_between_candles": gap_count,
+            "oldest_closed_candle_time": unique_times[0] if unique_times else None,
+            "latest_closed_candle_time": unique_times[-1] if unique_times else None,
+            "latest_closed_candle_age_seconds": latest_age,
+            "sorted_oldest_to_newest": timestamps == sorted(timestamps),
+            "warnings": warnings,
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "symbol": symbol,
+            "resolution": resolution,
+            "error": str(exc),
+        }
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "service": "CRT-TBS Market Data Validator",
+        "status": "running",
+        "mode": "read-only",
+        "trading": "disabled",
+    }
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "healthy", "mode": "read-only", "trading": "disabled"}
+
+
+@app.get("/validate-market-data")
+def validate_market_data() -> dict[str, Any]:
+    results = []
+    for symbol in SYMBOLS:
+        product = validate_product(symbol)
+        candles = {
+            resolution: validate_candles(symbol, resolution, seconds)
+            for resolution, seconds in TIMEFRAMES.items()
+        }
+        results.append({"symbol": symbol, "product": product, "candles": candles})
+
+    product_passes = sum(1 for item in results if item["product"]["ok"])
+    candle_checks = [check for item in results for check in item["candles"].values()]
+    candle_passes = sum(1 for check in candle_checks if check["ok"])
+    return {
+        "checked_at_unix": int(time.time()),
+        "mode": "read-only",
+        "trading_enabled": False,
+        "summary": {
+            "products_passed": product_passes,
+            "products_total": len(SYMBOLS),
+            "candle_checks_passed": candle_passes,
+            "candle_checks_total": len(SYMBOLS) * len(TIMEFRAMES),
+        },
+        "results": results,
+        "note": "A successful API response is not proof that all candles are gap-free. Review warnings before backtesting.",
+    }
