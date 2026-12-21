@@ -102,6 +102,8 @@ def run_historical_sync() -> None:
                 if checkpoint.get("status") == "completed":
                     continue
                 cursor = int(checkpoint.get("next_start", start))
+                symbol_saved = 0
+                symbol_invalid = 0
                 state.update_one(
                     {"_id": key},
                     {"$set": {
@@ -141,6 +143,8 @@ def run_historical_sync() -> None:
                                 ) for item in parsed],
                                 ordered=False,
                             )
+                        symbol_saved += len(parsed)
+                        symbol_invalid += invalid
                         totals["saved"] += len(parsed)
                         totals["invalid"] += invalid
                         totals["requests"] += 1
@@ -148,8 +152,8 @@ def run_historical_sync() -> None:
                             {"_id": key},
                             {"$set": {
                                 "next_start": window_end,
-                                "candles_saved": int(checkpoint.get("candles_saved", 0)) + totals["saved"],
-                                "invalid_rows": totals["invalid"],
+                                "candles_saved": int(checkpoint.get("candles_saved", 0)) + symbol_saved,
+                                "invalid_rows": int(checkpoint.get("invalid_rows", 0)) + symbol_invalid,
                                 "last_chunk_candles": len(parsed),
                                 "updated_at": datetime.now(timezone.utc),
                             }},
