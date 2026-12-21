@@ -220,10 +220,15 @@ def historical_sync_status() -> dict[str, Any]:
                     item[field] = item[field].isoformat()
         total = db["candles"].estimated_document_count()
         completed = sum(1 for item in states if item.get("status") == "completed")
+        statuses = {item.get("status") for item in states}
+        overall_status = (
+            "completed" if completed == len(SYMBOLS) * len(TIMEFRAMES)
+            else "in_progress" if "in_progress" in statuses
+            else "failed" if "failed" in statuses
+            else "not_started"
+        )
         return {
-            "status": "completed" if completed == len(SYMBOLS) * len(TIMEFRAMES) else (
-                "not_started" if not states else "in_progress"
-            ),
+            "status": overall_status,
             "markets_timeframes_completed": completed,
             "markets_timeframes_total": len(SYMBOLS) * len(TIMEFRAMES),
             "stored_candle_documents": total,
