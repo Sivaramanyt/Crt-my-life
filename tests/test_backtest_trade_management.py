@@ -102,6 +102,19 @@ class TradeManagementTests(unittest.TestCase):
         self.assertEqual([e.reason for e in events], ["target_3r"])
         self.assertTrue(state.closed)
 
+
+    def test_candle_without_exit_level_keeps_position_open(self):
+        state = initial_trade_management_state(self.long)
+        updated, events = process_trade_candle(
+            self.long, 101, state, Candle(1800, 100, 100.5, 99.5, 100.2)
+        )
+        self.assertEqual(events, ())
+        self.assertEqual(updated.remaining_fraction, 1)
+        self.assertEqual(updated.active_stop, 98)
+        self.assertFalse(updated.midpoint_taken)
+        self.assertFalse(updated.closed)
+        self.assertEqual(updated.last_processed_time, 1800)
+
     def test_rejects_non_chronological_candle(self):
         state = initial_trade_management_state(self.long)
         with self.assertRaisesRegex(ValueError, "chronological"):
