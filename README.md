@@ -27,6 +27,7 @@ This repository currently contains:
 - `/health/database` — read-only MongoDB connectivity check.
 - `/historical-data/status` — reports 12-month candle-download progress.
 - `POST /historical-data/start` — starts or resumes the protected historical download. Requires the `X-Sync-Token` header matching the Koyeb `HISTORICAL_SYNC_TOKEN` environment variable.
+- `POST /historical-data/repair-gaps` — explicitly retries known gaps for non-gold markets and inserts only validated, fully closed candles returned by Delta. Requires the same sync token; existing candles are never overwritten and missing values are never interpolated.
 
 ## Historical candle storage
 - Downloads 365 days of fully closed 15-minute and 4-hour candles for XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD, XAUTUSD, and BTCUSD.
