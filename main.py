@@ -6,11 +6,14 @@ It does not create, amend, or cancel orders.
 from __future__ import annotations
 
 import os
+import secrets
 import time
 from typing import Any
 
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+
+from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -207,6 +210,40 @@ def database_health() -> dict[str, Any]:
             "mode": "read-only",
             "trading_enabled": False,
         }
+
+
+@app.get("/historical-data/status")
+def get_historical_data_status() -> dict[str, Any]:
+    """Return candle-download progress without exposing database credentials."""
+    try:
+        return historical_sync_status()
+    except Exception:
+        raise HTTPException(status_code=503, detail="Could not read historical-data status")
+
+
+@app.post("/historical-data/start")
+def start_historical_data_download(
+    background_tasks: BackgroundTasks,
+    x_sync_token: str | None = Header(default=None, alias="X-Sync-Token"),
+) -> dict[str, Any]:
+    """Start or resume the protected 12-month, read-only candle download."""
+    expected_token = os.getenv("HISTORICAL_SYNC_TOKEN")
+    if not expected_token:
+        raise HTTPException(status_code=503, detail="Historical sync token is not configured")
+    if not x_sync_token or not secrets.compare_digest(x_sync_token, expected_token):
+        raise HTTPException(status_code=403, detail="Invalid sync token")
+    if not start_historical_sync():
+        raise HTTPException(status_code=409, detail="Historical download is already running")
+    background_tasks.add_task(run_historical_sync)
+    return {
+        "status": "queued",
+        "message": "Historical candle download started or will resume from its last saved checkpoint.",
+        "markets": 7,
+        "timeframes": ["15m", "4h"],
+        "history_days": 365,
+        "mode": "read-only",
+        "trading_enabled": False,
+    }
 
 
 @app.get("/validate-market-data")
