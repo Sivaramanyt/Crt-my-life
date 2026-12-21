@@ -72,7 +72,7 @@ class TradeManagementTests(unittest.TestCase):
     def test_target_before_midpoint_closes_full_position(self):
         state = initial_trade_management_state(self.long)
         updated, events = process_trade_candle(
-            self.long, 99, state, Candle(1800, 100, 106.2, 99.5, 105)
+            self.long, 107, state, Candle(1800, 100, 106.2, 99.5, 105)
         )
         self.assertEqual([e.reason for e in events], ["target_3r"])
         self.assertEqual(events[0].position_fraction, 1)
@@ -101,7 +101,6 @@ class TradeManagementTests(unittest.TestCase):
         )
         self.assertEqual([e.reason for e in events], ["target_3r"])
         self.assertTrue(state.closed)
-
 
     def test_candle_without_exit_level_keeps_position_open(self):
         state = initial_trade_management_state(self.long)
