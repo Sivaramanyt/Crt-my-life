@@ -29,7 +29,7 @@ class CISDDetectorTests(unittest.TestCase):
         rows = [candle(i, 100, 102, 99, 101) for i in range(17)]
         rows[3] = candle(3, 101, 103, 99, 100)  # bearish Model #1
         rows[14] = candle(14, 100, 104, 99, 103)  # displacement
-        rows[15] = candle(15, 102, 104, 100, 103)  # closes above 103
+        rows[15] = candle(15, 102, 104, 100, 103.5)  # closes above 103
         result = detect_cisd_after_model1(rows, model1_event(rows))
         self.assertIsNotNone(result)
         self.assertEqual(result.cisd_index, 15)
