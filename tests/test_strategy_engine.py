@@ -19,7 +19,7 @@ class StrategyEngineTests(unittest.TestCase):
 
     def test_bullish_and_bearish_fvg(self):
         bullish = detect_fvg(Candle(1, 10, 11, 9, 10), Candle(2, 10, 13, 10, 12), Candle(3, 13, 15, 12, 14))
-        bearish = detect_fvg(Candle(1, 10, 12, 9, 11), Candle(2, 11, 12, 8, 9), Candle(3, 8, 9, 6, 7))
+        bearish = detect_fvg(Candle(1, 11, 12, 10, 11), Candle(2, 11, 12, 8, 9), Candle(3, 8, 9, 6, 7))
         self.assertEqual((bullish.low, bullish.high, bullish.kind), (11, 12, "bullish_fvg"))
         self.assertEqual((bearish.low, bearish.high, bearish.kind), (9, 10, "bearish_fvg"))
 
