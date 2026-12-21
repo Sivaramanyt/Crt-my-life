@@ -22,7 +22,17 @@ This repository currently contains:
 ## API endpoints
 - `/` — service status
 - `/health` — health check
-- `/validate-market-data` — checks product metadata and 15-minute / 4-hour candles for XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD, XAUTUSD, and BTCUSD.
+- `/validate-market-data` — checks product metadata and recent 15-minute / 4-hour candles for all configured symbols.
+- `/health/database` — read-only MongoDB connectivity check.
+- `/historical-data/status` — reports 12-month candle-download progress.
+- `POST /historical-data/start` — starts or resumes the protected historical download. Requires the `X-Sync-Token` header matching the Koyeb `HISTORICAL_SYNC_TOKEN` environment variable.
+
+## Historical candle storage
+- Downloads 365 days of fully closed 15-minute and 4-hour candles for XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD, XAUTUSD, and BTCUSD.
+- Stores validated OHLCV documents in MongoDB collection `candles`, uniquely keyed by symbol, timeframe, and candle timestamp.
+- Uses 14-day request windows, idempotent upserts, and MongoDB checkpoints so a failed or interrupted download can resume.
+- Start only after setting `MONGODB_URI` and a strong private `HISTORICAL_SYNC_TOKEN` in Koyeb environment variables. Never commit or share either value.
+- This downloader only reads public market data; it cannot place or manage exchange orders.
 
 ## Strategy engine
 - `strategy_engine.py` contains pure calculations for CRT candle shape, FVGs, pivots, displacement, TBS, CISD, stop/target levels, risk sizing, pending-order expiry, and SMT flags.
@@ -31,7 +41,7 @@ This repository currently contains:
 - GitHub Actions workflow: `.github/workflows/strategy-tests.yml`.
 
 ## Important limitations
-- The validator currently checks a short recent sample. It does not download a 12-month history yet.
+- Historical download is resumable and must be started explicitly; verify its completion and candle coverage before backtesting.
 - OB mitigation zone bounds and conservative limit-order fill assumptions still need to be finalized.
 - Product contract-value conversion and fee calculations must be verified before interpreting backtest P&L.
 - This project must remain read-only until the strategy engine and backtester are independently validated.
