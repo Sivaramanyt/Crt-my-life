@@ -22,7 +22,8 @@ This repository currently contains:
 ## API endpoints
 - `/` — service status
 - `/health` — health check
-- `/validate-market-data` — checks product metadata and recent 15-minute / 4-hour candles for all configured symbols.\n- `/validate-historical-data` — read-only integrity scan of every stored candle across all 14 market/timeframe datasets; reports invalid OHLCV, duplicate/misaligned timestamps, missing intervals, and coverage against sync checkpoints.
+- `/validate-market-data` — checks product metadata and recent 15-minute / 4-hour candles for all configured symbols.
+- `/validate-historical-data` — read-only integrity scan of every stored candle across all 14 market/timeframe datasets; reports invalid OHLCV, duplicate/misaligned timestamps, missing intervals, and coverage against sync checkpoints.
 - `/health/database` — read-only MongoDB connectivity check.
 - `/historical-data/status` — reports 12-month candle-download progress.
 - `POST /historical-data/start` — starts or resumes the protected historical download. Requires the `X-Sync-Token` header matching the Koyeb `HISTORICAL_SYNC_TOKEN` environment variable.
