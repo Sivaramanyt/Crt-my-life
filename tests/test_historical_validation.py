@@ -38,6 +38,26 @@ class HistoricalValidationTests(unittest.TestCase):
         self.assertEqual(result["invalid_ohlcv"], 2)
         self.assertFalse(result["ok"])
 
+    def test_detects_non_chronological_input(self):
+        result = analyze_candles([candle(900), candle(0)], 900)
+        self.assertFalse(result["chronological_order"])
+        self.assertFalse(result["ok"])
+
+    def test_incomplete_sync_cannot_pass(self):
+        result = analyze_candles(
+            [candle(0), candle(900)], 900, 0, 1800, sync_status="in_progress"
+        )
+        self.assertFalse(result["sync_completed"])
+        self.assertEqual(result["sync_status"], "in_progress")
+        self.assertFalse(result["ok"])
+
+    def test_completed_sync_can_pass(self):
+        result = analyze_candles(
+            [candle(0), candle(900)], 900, 0, 1800, sync_status="completed"
+        )
+        self.assertTrue(result["sync_completed"])
+        self.assertTrue(result["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
