@@ -2,8 +2,9 @@
 
 The runner consumes detector-produced PipelineSetup objects tied to their exact
 contiguous 15M candle segments. It simulates pending fills, trade exits, and
-the approved daily/global gates. It never places exchange orders and reports
-price-based R before fees/slippage; those costs require verified product data.
+the approved daily/global gates. It never places exchange orders. With verified
+USD-settled product metadata it also sizes contracts and applies fees/GST and
+adverse exit slippage; without metadata it reports gross price-based R only.
 """
 from __future__ import annotations
 
