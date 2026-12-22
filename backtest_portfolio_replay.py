@@ -69,6 +69,7 @@ class PortfolioReplayResult:
     open_trade: dict | None
     mode: str = "offline-price-based-R-before-fees-and-slippage"
     trading_enabled: bool = False
+    ending_equity_usd: float | None = None
 
 
 def _sim_candle(candle: StrategyCandle) -> SimCandle:
@@ -304,6 +305,7 @@ def run_portfolio_replay(
         expired_orders=expired, unfilled_orders=unfilled,
         open_trade=unresolved,
         mode=("offline-costed-net-R" if product_specs is not None else "offline-price-based-R-before-fees-and-slippage"),
+        ending_equity_usd=float(equity) if product_specs is not None else None,
     )
 
 
