@@ -6,6 +6,7 @@ from backtest_orchestrator import (
     MarketReplayInput, run_historical_portfolio_replay,
 )
 from backtest_simulator import PendingLimitOrder
+from strategy_engine import Candle
 
 
 def docs(times, model1=False):
@@ -50,10 +51,7 @@ class HistoricalPortfolioOrchestratorTests(unittest.TestCase):
             {"time": 18000, "open": 101.5, "high": 102, "low": 101, "close": 101.5, "volume": 1},
             {"time": 18900, "open": 101, "high": 101.5, "low": 99.5, "close": 100, "volume": 1},
         ]
-        model1 = SimpleNamespace(
-            time=14400, open=100, high=101, low=98, close=99, volume=1,
-            is_bearish=True,
-        )
+        model1 = Candle(14400, 100, 101, 98, 99, 1)
         setup = SimpleNamespace(
             symbol="XRPUSD",
             pending_order=PendingLimitOrder("long", 100, 16200),
