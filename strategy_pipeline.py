@@ -1,10 +1,7 @@
-"""Deterministic orchestration of already-defined CRT-TBS setup detectors.
+"""Deterministic orchestration of the CRT-TBS setup detectors.
 
-This layer wires qualified 4H CRT context to 15M TBS, caller-confirmed
-displacement/swing inputs, Model #1, CISD, and an offline pending limit order.
-It does not discover key levels or choose swing pivots; those inputs must
-already be confirmed without lookahead. Callers must pass one contiguous
-closed-candle 15M segment. Gaps must be split before this function is called.
+Swing levels are selected automatically from already closed 15M candles.
+Callers must pass one contiguous segment; gaps must be split before replay.
 """
 from __future__ import annotations
 
@@ -17,15 +14,15 @@ from cisd_detector import CISDEvent, detect_cisd_after_model1
 from crt_context_detector import CRTContext
 from model1_detector import Model1Event, detect_model1_for_displacement
 from strategy_engine import Candle
+from swing_selection import select_confirmed_swing
 from tbs_detector import TBSEvent, detect_tbs_events
 
 
 @dataclass(frozen=True)
 class DisplacementCandidate:
-    """A displacement candle and swing level confirmed by its close."""
+    """Index of a candidate displacement candle in the closed-candle segment."""
 
     candle_index: int
-    confirmed_swing_level: float
 
 
 @dataclass(frozen=True)
@@ -48,10 +45,11 @@ def build_setup_candidates(
 ) -> tuple[PipelineSetup, ...]:
     """Wire each TBS to the first valid Model #1/CISD/order in time order.
 
-    Displacement candidates are sorted by candle index internally, while
-    duplicate indices are rejected. One candidate is emitted per TBS event.
-    All detector validation remains active, including gap, closed-candle,
-    chronology, approved-symbol, and strict CISD checks.
+    For each TBS, select the latest previously confirmed swing high for a
+    long setup or swing low for a short setup. A missing eligible pivot
+    rejects that displacement candidate. The pivot's right-hand confirmation
+    candle must close strictly before displacement; no swing price is supplied
+    by the caller. One setup is emitted per TBS event.
     """
     ordered = sorted(displacement_candidates, key=lambda item: item.candle_index)
     indices = [item.candle_index for item in ordered]
@@ -65,9 +63,13 @@ def build_setup_candidates(
         for candidate in ordered:
             if candidate.candle_index <= tbs.candle_index:
                 continue
+            pivot = select_confirmed_swing(
+                candles_15m, candidate.candle_index, tbs.side
+            )
+            if pivot is None:
+                continue
             model1 = detect_model1_for_displacement(
-                candles_15m, tbs, candidate.candle_index,
-                candidate.confirmed_swing_level,
+                candles_15m, tbs, candidate.candle_index, pivot.price
             )
             if model1 is None:
                 continue
