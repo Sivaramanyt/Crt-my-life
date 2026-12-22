@@ -6,6 +6,7 @@ from backtest_orchestrator import (
     MarketReplayInput, run_historical_portfolio_replay,
 )
 from backtest_simulator import PendingLimitOrder
+from delta_product_specs import DeltaProductSpec
 from strategy_engine import Candle
 
 
@@ -83,6 +84,29 @@ class HistoricalPortfolioOrchestratorTests(unittest.TestCase):
         market = MarketReplayInput("XRPUSD", [], [])
         with self.assertRaisesRegex(ValueError, "duplicate"):
             run_historical_portfolio_replay([market, market])
+
+
+    def test_non_usd_settlement_blocks_costed_sensitivity(self):
+        markets = [MarketReplayInput(symbol, [], []) for symbol in SYMBOLS]
+        specs = {}
+        for index, symbol in enumerate(SYMBOLS, start=1):
+            underlying = symbol[:-3]
+            specs[symbol] = DeltaProductSpec.from_product({
+                "id": index, "symbol": symbol,
+                "contract_type": "perpetual_futures", "notional_type": "vanilla",
+                "state": "live", "trading_status": "operational",
+                "contract_value": "1", "contract_unit_currency": underlying,
+                "tick_size": "0.01", "maker_commission_rate": "0.0002",
+                "taker_commission_rate": "0.0005", "position_size_limit": 1000,
+                "underlying_asset": {"symbol": underlying},
+                "quoting_asset": {"symbol": "USD"},
+                "settling_asset": {"symbol": "INR"},
+            })
+        with patch("backtest_orchestrator.run_gap_safe_strategy_replay") as run:
+            run.return_value = SimpleNamespace(setups=(), setup_count=0)
+            result = run_historical_portfolio_replay(markets, product_specs=specs)
+        self.assertIsNone(result.costed_scenarios)
+        self.assertEqual(result.unsupported_product_specs, SYMBOLS)
 
 
 if __name__ == "__main__":
