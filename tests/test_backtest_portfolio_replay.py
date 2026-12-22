@@ -109,6 +109,7 @@ class PortfolioReplayTests(unittest.TestCase):
         self.assertGreater(trade.fees_usd, 0)
         self.assertEqual(trade.slippage_fraction, 0.0005)
         self.assertEqual(result.mode, "offline-costed-net-R")
+        self.assertAlmostEqual(result.ending_equity_usd, 1000.0 + trade.net_pnl_usd)
 
     def test_costed_replay_rejects_zero_contract_size(self):
         raw = {
