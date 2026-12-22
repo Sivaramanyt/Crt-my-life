@@ -23,6 +23,7 @@ from historical_gap_repair import repair_historical_gaps
 from delta_product_specs import fetch_delta_product_snapshot
 from backtest_database import run_mongodb_portfolio_diagnostic
 from backtest_reporting import summarize_costed_portfolio_trades
+from signal_monitor import scan_forward_signals
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -312,6 +313,20 @@ def investigate_stored_historical_gaps() -> dict[str, Any]:
         raise HTTPException(
             status_code=503,
             detail="Historical gap investigation failed. Check MongoDB connectivity and server logs.",
+        )
+
+
+
+
+@app.get("/signals/forward")
+def get_forward_signals() -> dict[str, Any]:
+    """Scan recent closed market candles for read-only upcoming CRT-TBS setups."""
+    try:
+        return scan_forward_signals()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Forward signal scan failed. Check the public market-data connection and server logs.",
         )
 
 
