@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "npm --prefix dashboard install --no-audit --no-fund",
+  "buildCommand": "npm --prefix dashboard run build",
+  "outputDirectory": "dashboard/dist"
+}
