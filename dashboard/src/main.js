@@ -12,7 +12,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
 }[c]));
 
 async function get(path) {
-  const response = await fetch(`${API_BASE}${path}`, { headers: { Accept: "application/json" } });
+  const response = await fetch(`${API_BASE}${path}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   return response.json();
 }
@@ -138,18 +138,20 @@ async function refresh() {
   $("refresh").disabled = true;
   $("refresh").textContent = "↻ Loading";
   setStatus("Connecting", "pending");
-  const [health, readiness, specs, diagnostic, forward] = await Promise.allSettled([
-    get("/health"),
-    get("/backtest/xrpusd/readiness"),
-    get("/backtest/delta-products"),
-    get("/backtest/portfolio/diagnostic"),
-    get("/signals/forward"),
-  ]);
+  // Resolve the lightweight health check first so slow research/database routes
+  // cannot leave the global service indicator stuck on "Connecting".
+  const health = await Promise.allSettled([get("/health")]).then((items) => items[0]);
   if (health.status === "fulfilled" && health.value.status === "healthy") {
     setStatus("API online · read-only", "good");
   } else {
     setStatus("API unavailable", "bad");
   }
+  const [readiness, specs, diagnostic, forward] = await Promise.allSettled([
+    get("/backtest/xrpusd/readiness"),
+    get("/backtest/delta-products"),
+    get("/backtest/portfolio/diagnostic"),
+    get("/signals/forward"),
+  ]);
   if (readiness.status === "fulfilled") {
     const ready = readiness.value.status === "ready";
     $("history-status").textContent = ready ? "Ready" : "Gaps found";
