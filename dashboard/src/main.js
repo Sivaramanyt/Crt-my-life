@@ -1,3 +1,4 @@
+import "./style.css";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://obvious-stoat-rolexsir-91a09a0d.koyeb.app").replace(/\/$/, "");
 const $ = (id) => document.getElementById(id);
 const fmt = (value) => value == null ? "—" : new Intl.NumberFormat("en-US").format(value);
