@@ -51,6 +51,11 @@ class DeltaProductSpec:
     settling_asset: str
     source_url: str = DELTA_INDIA_PRODUCTS_URL
 
+    @property
+    def usd_cost_model_supported(self) -> bool:
+        """USD P&L is safe only when the product settles in USD."""
+        return self.settling_asset == "USD"
+
     @classmethod
     def from_product(cls, raw: Mapping[str, Any]) -> "DeltaProductSpec":
         if not isinstance(raw, Mapping):
@@ -74,8 +79,8 @@ class DeltaProductSpec:
         underlying = asset_symbol("underlying_asset")
         quoting = asset_symbol("quoting_asset")
         settling = asset_symbol("settling_asset")
-        if underlying != symbol[:-3] or quoting != "USD" or settling != "USD":
-            raise ValueError("product must be USD-quoted/settled with matching underlying")
+        if underlying != symbol[:-3] or quoting != "USD":
+            raise ValueError("product must be USD-quoted with a matching underlying")
         contract_unit = raw.get("contract_unit_currency")
         if contract_unit != underlying:
             raise ValueError("contract unit currency must match underlying asset")
@@ -133,6 +138,13 @@ class RoundTripFees:
     total_fees_usd: Decimal
 
 
+def _require_usd_settlement(spec: DeltaProductSpec) -> None:
+    if not spec.usd_cost_model_supported:
+        raise ValueError(
+            f"{spec.symbol} settles in {spec.settling_asset}; USD cost/PnL requires an explicit FX conversion model"
+        )
+
+
 def calculate_round_trip_fees(
     spec: DeltaProductSpec,
     contracts: int,
@@ -141,6 +153,7 @@ def calculate_round_trip_fees(
     entry_role: str = "taker",
     exit_role: str = "taker",
 ) -> RoundTripFees:
+    _require_usd_settlement(spec)
     if isinstance(contracts, bool) or not isinstance(contracts, int) or contracts <= 0:
         raise ValueError("contracts must be a positive integer")
     entry = _decimal(entry_price, "entry_price")
@@ -177,6 +190,7 @@ def size_linear_contracts(
     Fee role defaults to taker on both legs because candle data cannot prove
     maker execution. No leverage or margin assumption is included.
     """
+    _require_usd_settlement(spec)
     equity = _decimal(equity_usd, "equity_usd")
     risk = _decimal(risk_fraction, "risk_fraction")
     entry = _decimal(entry_price, "entry_price")
@@ -252,6 +266,7 @@ def calculate_net_trade_result(
     of the position. This is a deterministic stress model, not order-book
     microstructure simulation.
     """
+    _require_usd_settlement(spec)
     if side not in ("long", "short"):
         raise ValueError("side must be long or short")
     if isinstance(contracts, bool) or not isinstance(contracts, int) or contracts <= 0:
