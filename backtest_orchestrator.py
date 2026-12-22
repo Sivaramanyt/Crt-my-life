@@ -49,6 +49,9 @@ class HistoricalPortfolioReplay:
     full_history_complete: bool
     costed_scenarios: dict[str, PortfolioReplayResult] | None = None
     missing_product_specs: tuple[str, ...] = ()
+    product_snapshot_at_utc: str | None = None
+    product_source_url: str | None = None
+    product_metadata_error: str | None = None
     mode: str = "partial-history-diagnostic-offline"
     trading_enabled: bool = False
 
@@ -75,6 +78,9 @@ def _build_replay(
 def run_historical_portfolio_replay(
     markets: Sequence[MarketReplayInput],
     product_specs: Mapping[str, DeltaProductSpec] | None = None,
+    product_snapshot_at_utc: str | None = None,
+    product_source_url: str | None = None,
+    product_metadata_error: str | None = None,
 ) -> HistoricalPortfolioReplay:
     """Run gap-safe setup discovery and chronological portfolio replay.
 
@@ -154,4 +160,7 @@ def run_historical_portfolio_replay(
         full_history_complete=all_complete,
         costed_scenarios=costed,
         missing_product_specs=missing_specs,
+        product_snapshot_at_utc=product_snapshot_at_utc,
+        product_source_url=product_source_url,
+        product_metadata_error=product_metadata_error,
     )
