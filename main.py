@@ -347,6 +347,12 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
                 }
                 for item in result.diagnostics
             ],
+            "product_metadata": {
+                "retrieved_at_utc": result.product_snapshot_at_utc,
+                "source_url": result.product_source_url,
+                "missing_symbols": list(result.missing_product_specs),
+                "error": result.product_metadata_error,
+            },
             "portfolio": {
                 "trade_count": len(trades),
                 "trades": trades,
@@ -357,11 +363,26 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
                 "total_gross_r": sum(trade["gross_r"] for trade in trades),
                 "costs_applied": False,
             },
+            "costed_slippage_scenarios": {
+                label: {
+                    "mode": scenario.mode,
+                    "trade_count": len(scenario.trades),
+                    "trades": [asdict(trade) for trade in scenario.trades],
+                    "rejected_setups": list(scenario.rejected_setups),
+                    "total_net_r": sum(trade.net_r or 0.0 for trade in scenario.trades),
+                    "total_net_pnl_usd": sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
+                    "total_fees_usd": sum(trade.fees_usd or 0.0 for trade in scenario.trades),
+                    "ending_equity_usd": 1000.0 + sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
+                }
+                for label, scenario in (result.costed_scenarios or {}).items()
+            },
             "note": (
-                "This is a diagnostic replay of stored contiguous segments. "
-                "Missing candles are not fabricated and setups never bridge gaps. "
-                "USD P&L, contract sizing, fees, and slippage are not applied here; "
-                "do not treat this as a complete 12-month performance result."
+                "The portfolio table is gross price-based R. Costed scenarios are shown only "
+                "when every market with a candidate has verified live Delta product metadata. "
+                "Costed scenarios use whole-contract sizing, taker-default fees plus GST, and "
+                "adverse exit-only slippage. Missing candles are not fabricated; even costed "
+                "results remain partial diagnostics until all 12-month market/timeframe ranges "
+                "are complete. This is not a live trading endpoint."
             ),
         }
     except Exception:
