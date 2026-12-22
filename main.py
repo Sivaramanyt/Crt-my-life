@@ -172,7 +172,7 @@ def validate_candles(symbol: str, resolution: str, interval_seconds: int) -> dic
         }
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root() -> dict[str, str]:
     return {
         "service": "CRT-TBS Market Data Validator",
@@ -182,7 +182,7 @@ def root() -> dict[str, str]:
     }
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health() -> dict[str, str]:
     return {"status": "healthy", "mode": "read-only", "trading": "disabled"}
 
