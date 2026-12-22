@@ -299,3 +299,35 @@ def run_portfolio_replay(
         open_trade=unresolved,
         mode=("offline-costed-net-R" if product_specs is not None else "offline-price-based-R-before-fees-and-slippage"),
     )
+
+
+
+def run_portfolio_slippage_sensitivity(
+    candidates: Sequence[PortfolioSetup],
+    product_specs: Mapping[str, DeltaProductSpec],
+    starting_equity_usd: Decimal | str | float = Decimal("1000"),
+    risk_fraction: Decimal | str | float = Decimal("0.01"),
+) -> dict[str, PortfolioReplayResult]:
+    """Run separate cost-aware portfolio replays for all approved slippage cases.
+
+    Each scenario is replayed from the same starting equity. Because net wins
+    and losses control the daily gate, each scenario can legitimately produce
+    a different sequence of accepted trades.
+    """
+    candidate_items = tuple(candidates)
+    missing = sorted({item.setup.symbol for item in candidate_items} - set(product_specs))
+    if missing:
+        raise ValueError(f"missing verified product specs for: {', '.join(missing)}")
+    scenarios = (
+        ("0.05%", Decimal("0.0005")),
+        ("0.10%", Decimal("0.0010")),
+        ("0.20%", Decimal("0.0020")),
+    )
+    return {
+        label: run_portfolio_replay(
+            candidate_items, product_specs=product_specs,
+            starting_equity_usd=starting_equity_usd,
+            risk_fraction=risk_fraction, slippage_fraction=slippage,
+        )
+        for label, slippage in scenarios
+    }
