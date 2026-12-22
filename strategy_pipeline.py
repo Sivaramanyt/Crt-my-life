@@ -14,7 +14,7 @@ from cisd_detector import CISDEvent, detect_cisd_after_model1
 from crt_context_detector import CRTContext
 from model1_detector import Model1Event, detect_model1_for_displacement
 from strategy_engine import Candle
-from swing_selection import select_confirmed_swing
+from swing_selection import precompute_confirmed_swings, select_confirmed_swing
 from tbs_detector import TBSEvent, detect_tbs_events
 
 
@@ -57,6 +57,7 @@ def build_setup_candidates(
         raise ValueError("displacement candidate indices must be unique")
 
     tbs_events = detect_tbs_events(candles_15m, crt_context)
+    confirmed_swings = precompute_confirmed_swings(candles_15m)
     setups: list[PipelineSetup] = []
 
     for tbs in tbs_events:
@@ -64,16 +65,20 @@ def build_setup_candidates(
             if candidate.candle_index <= tbs.candle_index:
                 continue
             pivot = select_confirmed_swing(
-                candles_15m, candidate.candle_index, tbs.side
+                candles_15m, candidate.candle_index, tbs.side,
+                confirmed_swings=confirmed_swings,
             )
             if pivot is None:
                 continue
             model1 = detect_model1_for_displacement(
-                candles_15m, tbs, candidate.candle_index, pivot.price
+                candles_15m, tbs, candidate.candle_index, pivot.price,
+                segment_validated=True,
             )
             if model1 is None:
                 continue
-            cisd = detect_cisd_after_model1(candles_15m, model1)
+            cisd = detect_cisd_after_model1(
+                candles_15m, model1, segment_validated=True
+            )
             if cisd is None:
                 continue
 
