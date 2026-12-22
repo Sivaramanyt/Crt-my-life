@@ -28,6 +28,8 @@ This repository currently contains:
 - `/historical-data/status` — reports 12-month candle-download progress.
 - `POST /historical-data/start` — starts or resumes the protected historical download. Requires the `X-Sync-Token` header matching the Koyeb `HISTORICAL_SYNC_TOKEN` environment variable.
 - `POST /historical-data/repair-gaps` — explicitly retries known gaps for non-gold markets and inserts only validated, fully closed candles returned by Delta. Requires the same sync token; existing candles are never overwritten and missing values are never interpolated.
+- `/backtest/delta-products` — fetches a read-only Delta product snapshot for approved strategy markets; returns verified contract and fee fields plus any missing symbols.
+- `/backtest/portfolio/diagnostic` — runs the offline gap-safe multi-market setup and portfolio diagnostic over stored 4H/15M candles. It reports missing ranges, detected setups, simulated price-based R trades, and rejected setups; it does not report fee-adjusted USD P&L.
 
 ## Historical candle storage
 - Downloads 365 days of fully closed 15-minute and 4-hour candles for XRPUSD, SUIUSD, TRXUSD, ADAUSD, LINKUSD, XAUTUSD, and BTCUSD.
@@ -43,12 +45,15 @@ This repository currently contains:
 - GitHub Actions workflow: `.github/workflows/strategy-tests.yml`.
 
 ## Offline backtest components
-- `backtest_replay.py`, `backtest_state_replay.py`, and `gap_safe_strategy_replay.py` validate and replay each contiguous candle segment independently; missing candles are never synthesized.
+- `backtest_replay.py`, `backtest_state_replay.py`, `gap_safe_strategy_replay.py`, and `backtest_orchestrator.py` validate and replay each contiguous candle segment independently; missing candles are never synthesized.
+- `backtest_portfolio_replay.py` simulates pending fills, trade exits, midpoint partials, breakeven, 3R targets, and daily/global trade gates in chronological order.
+- `delta_product_specs.py` validates live Delta India vanilla USD perpetual metadata, calculates whole-contract risk sizing and round-trip fees including GST, and compares the approved 0.05% / 0.10% / 0.20% adverse-exit-slippage scenarios. The metadata fetch is public and read-only.
 - `backtest_reporting.py` summarizes externally supplied realized net-R trades, including win rate, profit factor, drawdown, losing streak, per-market results, equity curve, and 0.5% / 1% / 2% risk sensitivity.
-- The reporting layer does not invent Delta contract quantity, fees, slippage, or USD P&L. Those require verified product metadata and an execution model before net-R results can be called fee-adjusted.
+- The product-cost layer is currently separate from the historical portfolio diagnostic. Do not interpret diagnostic gross R as net R, USD P&L, or a validated 12-month performance result.
 
 ## Important limitations
 - Historical download is resumable and must be started explicitly; verify its completion and candle coverage before backtesting.
-- OB mitigation zone bounds and conservative limit-order fill assumptions still need to be finalized.
-- Product contract-value conversion and fee calculations must be verified before interpreting backtest P&L.
+- The stored history currently contains known missing candles; the diagnostic is explicitly partial until every required market/timeframe passes full-range validation.
+- Product metadata is fetched from Delta at runtime, but the snapshot and fee-cost model still require integration into the portfolio replay and persisted alongside each final report.
+- The Vercel dashboard and complete end-to-end fee-adjusted 12-month report remain outstanding.
 - This project must remain read-only until the strategy engine and backtester are independently validated.
