@@ -3,7 +3,10 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from backtest_portfolio_replay import PortfolioSetup, run_portfolio_replay
+from backtest_portfolio_replay import (
+    PortfolioSetup, run_portfolio_replay, run_portfolio_slippage_sensitivity,
+)
+from delta_product_specs import DeltaProductSpec
 from backtest_simulator import PendingLimitOrder
 from strategy_engine import Candle
 
@@ -83,6 +86,67 @@ class PortfolioReplayTests(unittest.TestCase):
     def test_xaut_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "approved"):
             run_portfolio_replay([_candidate(symbol="XAUTUSD")])
+
+
+    def test_costed_replay_sizes_contracts_and_records_net_costs(self):
+        raw = {
+            "id": 1, "symbol": "XRPUSD", "contract_type": "perpetual_futures",
+            "notional_type": "vanilla", "state": "live", "trading_status": "operational",
+            "contract_value": "1", "contract_unit_currency": "XRP",
+            "tick_size": "0.01", "maker_commission_rate": "0.0002",
+            "taker_commission_rate": "0.0005", "position_size_limit": 100000,
+            "underlying_asset": {"symbol": "XRP"}, "quoting_asset": {"symbol": "USD"},
+            "settling_asset": {"symbol": "USD"},
+        }
+        spec = DeltaProductSpec.from_product(raw)
+        result = run_portfolio_replay([_candidate()], {"XRPUSD": spec},
+                                      slippage_fraction="0.0005")
+        self.assertEqual(len(result.trades), 1)
+        trade = result.trades[0]
+        self.assertGreater(trade.contracts, 0)
+        self.assertIsNotNone(trade.net_r)
+        self.assertGreater(trade.fees_usd, 0)
+        self.assertEqual(trade.slippage_fraction, 0.0005)
+        self.assertEqual(result.mode, "offline-costed-net-R")
+
+    def test_costed_replay_rejects_zero_contract_size(self):
+        raw = {
+            "id": 1, "symbol": "XRPUSD", "contract_type": "perpetual_futures",
+            "notional_type": "vanilla", "state": "live", "trading_status": "operational",
+            "contract_value": "1000", "contract_unit_currency": "XRP",
+            "tick_size": "0.01", "maker_commission_rate": "0.0002",
+            "taker_commission_rate": "0.0005", "position_size_limit": 100000,
+            "underlying_asset": {"symbol": "XRP"}, "quoting_asset": {"symbol": "USD"},
+            "settling_asset": {"symbol": "USD"},
+        }
+        spec = DeltaProductSpec.from_product(raw)
+        result = run_portfolio_replay([_candidate()], {"XRPUSD": spec})
+        self.assertEqual(result.trades, ())
+        self.assertEqual(result.rejected_setups[0]["reason"],
+                         "risk_budget_below_minimum_contract")
+
+    def test_costed_replay_requires_verified_spec_for_candidate(self):
+        result = run_portfolio_replay([_candidate()], {})
+        self.assertEqual(result.trades, ())
+        self.assertEqual(result.rejected_setups[0]["reason"],
+                         "missing_verified_product_spec")
+
+    def test_portfolio_slippage_sensitivity_runs_all_three_cases(self):
+        raw = {
+            "id": 1, "symbol": "XRPUSD", "contract_type": "perpetual_futures",
+            "notional_type": "vanilla", "state": "live", "trading_status": "operational",
+            "contract_value": "1", "contract_unit_currency": "XRP",
+            "tick_size": "0.01", "maker_commission_rate": "0.0002",
+            "taker_commission_rate": "0.0005", "position_size_limit": 100000,
+            "underlying_asset": {"symbol": "XRP"}, "quoting_asset": {"symbol": "USD"},
+            "settling_asset": {"symbol": "USD"},
+        }
+        spec = DeltaProductSpec.from_product(raw)
+        results = run_portfolio_slippage_sensitivity([_candidate()], {"XRPUSD": spec})
+        self.assertEqual(tuple(results), ("0.05%", "0.10%", "0.20%"))
+        nets = [results[key].trades[0].net_r for key in results]
+        self.assertGreater(nets[0], nets[1])
+        self.assertGreater(nets[1], nets[2])
 
 
 if __name__ == "__main__":
