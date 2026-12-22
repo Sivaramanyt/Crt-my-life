@@ -149,5 +149,25 @@ class PortfolioReplayTests(unittest.TestCase):
         self.assertGreater(nets[1], nets[2])
 
 
+    def test_daily_gate_uses_net_outcome_after_fees(self):
+        raw = {
+            "id": 1, "symbol": "XRPUSD", "contract_type": "perpetual_futures",
+            "notional_type": "vanilla", "state": "live", "trading_status": "operational",
+            "contract_value": "1", "contract_unit_currency": "XRP",
+            "tick_size": "0.01", "maker_commission_rate": "0.05",
+            "taker_commission_rate": "0.05", "position_size_limit": 100000,
+            "underlying_asset": {"symbol": "XRP"}, "quoting_asset": {"symbol": "USD"},
+            "settling_asset": {"symbol": "USD"},
+        }
+        spec = DeltaProductSpec.from_product(raw)
+        result = run_portfolio_replay(
+            [_candidate()], {"XRPUSD": spec}, starting_equity_usd="10000"
+        )
+        self.assertEqual(len(result.trades), 1)
+        self.assertGreater(result.trades[0].gross_r, 0)
+        self.assertLess(result.trades[0].net_r, 0)
+        self.assertEqual(result.trades[0].outcome, "stop")
+
+
 if __name__ == "__main__":
     unittest.main()
