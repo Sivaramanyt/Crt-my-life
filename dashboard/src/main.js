@@ -22,34 +22,44 @@ function setStatus(text, state) {
 }
 function renderSignals(data) {
   const signals = data?.signals || [];
-  const labels = {
-    limit_entry_waiting: "Limit waiting",
-    paper_entry_filled: "Paper filled",
-    expired_unfilled: "Expired",
-    stale_market_data: "Data stale",
-  };
+  const labels = { limit_entry_waiting: "Limit waiting", paper_entry_filled: "Paper filled",
+    paper_position_open: "Position open", paper_stop_loss_hit: "Stop loss hit",
+    paper_target_hit: "Target hit", expired_unfilled: "Expired", stale_market_data: "Data stale" };
   const rows = signals.map((signal) => {
     const side = signal.side === "long" ? "long" : "short";
     const status = labels[signal.status] || signal.status || "Unknown";
-    return '<tr>' +
-      '<td><strong>' + escapeHtml(signal.symbol) + '</strong></td>' +
+    const grouped = Number(signal.grouped_setup_count || 1);
+    return '<tr><td><strong>' + escapeHtml(signal.symbol) + '</strong>' +
+      (grouped > 1 ? ' <span class="group-count">×' + grouped + '</span>' : '') + '</td>' +
       '<td><span class="side ' + side + '">' + escapeHtml(side) + '</span></td>' +
       '<td><span class="signal-state ' + escapeHtml(signal.status) + '">' + escapeHtml(status) + '</span></td>' +
-      '<td>' + escapeHtml(signal.crt_midpoint) + '</td>' +
-      '<td>' + escapeHtml(signal.entry_price) + '</td>' +
-      '<td>' + escapeHtml(signal.stop_loss) + '</td>' +
-      '<td>' + escapeHtml(signal.target_3r) + '</td>' +
+      '<td>' + escapeHtml(signal.crt_midpoint) + '</td><td>' + escapeHtml(signal.entry_price) + '</td>' +
+      '<td>' + escapeHtml(signal.stop_loss) + '</td><td>' + escapeHtml(signal.target_3r) + '</td>' +
       '<td>' + dateTime(signal.cisd_time) + '</td></tr>';
   });
-  $("signal-rows").innerHTML = rows.length
-    ? rows.join("")
-    : '<tr><td colspan="8" class="empty">No recent CISD-confirmed Model #1 entries. The monitor will keep checking new closed candles.</td></tr>';
+  $("signal-rows").innerHTML = rows.length ? rows.join("") :
+    '<tr><td colspan="8" class="empty">No recent CISD-confirmed Model #1 entries. The monitor will keep checking new closed candles.</td></tr>';
   const errors = data?.market_errors?.length || 0;
-  $("signal-scan-status").textContent = data
-    ? (data.signal_count || 0) + " candidates · " + (errors ? errors + " market errors" : "all markets scanned")
-    : "Unavailable";
+  const unique = Number(data?.total_unique_signal_count ?? data?.signal_count ?? 0);
+  const groups = Number(data?.group_count ?? signals.length);
+  $("signal-scan-status").textContent = data ? groups + " grouped · " + unique + " setups · " +
+    (errors ? errors + " market errors" : "all markets scanned") : "Unavailable";
   $("signal-scan-status").className = errors ? "subtle-tag warning-text" : "subtle-tag";
-  $("setup-count").textContent = data ? fmt(data.signal_count || 0) : "—";
+  $("setup-count").textContent = data ? fmt(unique) : "—";
+  $("forward-group-count").textContent = fmt(groups);
+  const counts = data?.status_counts || {};
+  $("forward-open-count").textContent = fmt((counts.paper_position_open || 0) + (counts.paper_entry_filled || 0));
+  $("forward-pending-count").textContent = fmt(counts.limit_entry_waiting || 0);
+  $("forward-closed-count").textContent = fmt((counts.paper_stop_loss_hit || 0) + (counts.paper_target_hit || 0));
+  const marketRows = data?.market_stats || [];
+  $("forward-market-rows").innerHTML = marketRows.length ? marketRows.map((item) => {
+    const c = item.status_counts || {};
+    return '<tr><td><strong>' + escapeHtml(item.symbol) + '</strong></td><td>' + fmt(item.candidate_count) +
+      '</td><td>' + fmt(c.limit_entry_waiting || 0) + '</td><td>' +
+      fmt((c.paper_position_open || 0) + (c.paper_entry_filled || 0)) + '</td><td>' +
+      fmt(c.paper_target_hit || 0) + '</td><td>' + fmt(c.paper_stop_loss_hit || 0) +
+      '</td><td>' + fmt(c.expired_unfilled || 0) + '</td></tr>';
+  }).join("") : '<tr><td colspan="7" class="empty">Waiting for forward scan summary…</td></tr>';
 }
 let forwardRefreshRunning = false;
 async function refreshForwardSignals() {

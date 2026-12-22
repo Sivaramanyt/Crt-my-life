@@ -99,6 +99,18 @@ class SignalMonitorTests(unittest.TestCase):
         self.assertEqual([c.time for c in candles], [0])
         self.assertTrue(any("malformed" in warning for warning in warnings))
 
+    def test_groups_related_setups_without_losing_signal_ids(self):
+        base = {"symbol": "ADAUSD", "side": "long", "entry_price": 0.1232,
+                "stop_loss": 0.1227, "target_3r": 0.1247, "status": "limit_entry_waiting"}
+        items = [{**base, "signal_id": "a", "created_at": 1000},
+                 {**base, "signal_id": "b", "created_at": 1900},
+                 {**base, "signal_id": "c", "created_at": 7000}]
+        groups = signal_monitor._group_related_signals(items, window_seconds=3600)
+        self.assertEqual(len(groups), 2)
+        first = next(group for group in groups if group["grouped_setup_count"] == 2)
+        self.assertEqual(first["related_signal_ids"], ["a", "b"])
+        self.assertEqual(first["signal_id"], "b")
+
     def test_scan_only_uses_approved_markets_and_excludes_gold(self):
         with (
             patch.object(signal_monitor, "_fetch_closed_candles", return_value=([], 0, [])),
