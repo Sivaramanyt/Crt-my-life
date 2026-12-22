@@ -9,9 +9,14 @@ from strategy_engine import Candle
 
 
 def _fixture(side="long"):
+    model1_candle = (
+        Candle(900, 99, 101, 98, 100)
+        if side == "short"
+        else Candle(900, 100, 101, 98, 99)
+    )
     candles = [
         Candle(0, 100, 101, 99, 100),
-        Candle(900, 100, 101, 98, 99),
+        model1_candle,
         Candle(1800, 99, 100, 98, 99),
         Candle(2700, 100, 103, 99, 102),
     ]
