@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from backtest_portfolio_replay import (
     PortfolioSetup, run_portfolio_replay, run_portfolio_slippage_sensitivity,
+    run_portfolio_parameter_sensitivity,
 )
 from delta_product_specs import DeltaProductSpec
 from backtest_simulator import PendingLimitOrder
@@ -167,6 +168,23 @@ class PortfolioReplayTests(unittest.TestCase):
         self.assertGreater(result.trades[0].gross_r, 0)
         self.assertLess(result.trades[0].net_r, 0)
         self.assertEqual(result.trades[0].outcome, "stop")
+
+
+    def test_full_parameter_sensitivity_runs_nine_cases(self):
+        raw = {
+            "id": 1, "symbol": "XRPUSD", "contract_type": "perpetual_futures",
+            "notional_type": "vanilla", "state": "live", "trading_status": "operational",
+            "contract_value": "1", "contract_unit_currency": "XRP",
+            "tick_size": "0.01", "maker_commission_rate": "0.0002",
+            "taker_commission_rate": "0.0005", "position_size_limit": 100000,
+            "underlying_asset": {"symbol": "XRP"}, "quoting_asset": {"symbol": "USD"},
+            "settling_asset": {"symbol": "USD"},
+        }
+        spec = DeltaProductSpec.from_product(raw)
+        results = run_portfolio_parameter_sensitivity([_candidate()], {"XRPUSD": spec})
+        self.assertEqual(len(results), 9)
+        self.assertIn("0.05% / 0.5% risk", results)
+        self.assertIn("0.20% / 2.0% risk", results)
 
 
 if __name__ == "__main__":
