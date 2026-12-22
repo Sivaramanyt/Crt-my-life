@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from strategy_engine import Candle
-from swing_selection import select_confirmed_swing
+from swing_selection import precompute_confirmed_swings, select_confirmed_swing
 
 
 class SwingSelectionTests(unittest.TestCase):
@@ -77,6 +77,30 @@ class SwingSelectionTests(unittest.TestCase):
             select_confirmed_swing(candles, 2, "long")
         with self.assertRaisesRegex(ValueError, "integer"):
             select_confirmed_swing(candles, True, "long")
+
+
+    def test_precomputed_swing_cache_matches_backward_scan_without_lookahead(self):
+        candles = [
+            Candle(0, 10, 11, 9, 10),
+            Candle(1, 10, 15, 9, 11),
+            Candle(2, 11, 12, 8, 10),
+            Candle(3, 10, 12, 9, 11),
+            Candle(4, 11, 16, 10, 12),
+            Candle(5, 12, 13, 9, 11),
+            Candle(6, 11, 12, 10, 11),
+        ]
+        cache = precompute_confirmed_swings(candles)
+        for index in range(len(candles)):
+            for side in ("long", "short"):
+                self.assertEqual(
+                    select_confirmed_swing(candles, index, side),
+                    select_confirmed_swing(candles, index, side, confirmed_swings=cache),
+                )
+
+    def test_precomputed_swing_cache_rejects_wrong_length(self):
+        candles = [Candle(0, 10, 11, 9, 10)]
+        with self.assertRaisesRegex(ValueError, "length"):
+            select_confirmed_swing(candles, 0, "long", confirmed_swings=())
 
 
 if __name__ == "__main__":
