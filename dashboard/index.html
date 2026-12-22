@@ -47,6 +47,14 @@
           <div class="panel-heading"><div><p class="eyebrow">SIMULATED EXECUTIONS</p><h2>Trade replay</h2></div><span class="subtle-tag">Gross R · before fees and slippage</span></div>
           <div class="table-wrap"><table><thead><tr><th>Market</th><th>Side</th><th>Created</th><th>Filled</th><th>Closed</th><th>Entry</th><th>Exit result</th><th>Gross R</th></tr></thead><tbody id="trade-rows"><tr><td colspan="8" class="empty">Waiting for portfolio diagnostic…</td></tr></tbody></table></div>
         </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">COST MODEL</p><h2>Net results · 1% risk</h2></div><span class="subtle-tag">Taker fees + GST · adverse exit slippage</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Slippage</th><th>Trades</th><th>Total net R</th><th>Net P&L</th><th>Fees</th><th>Ending equity</th></tr></thead><tbody id="cost-rows"><tr><td colspan="6" class="empty">Waiting for verified product metadata…</td></tr></tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">ROBUSTNESS</p><h2>Risk / slippage sensitivity</h2></div><span class="subtle-tag">0.5% · 1% · 2% risk</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Scenario</th><th>Trades</th><th>Net R</th><th>Net P&L</th><th>Fees</th><th>Ending equity</th></tr></thead><tbody id="sensitivity-rows"><tr><td colspan="6" class="empty">Waiting for sensitivity runs…</td></tr></tbody></table></div>
+        </section>
         <section id="notice" class="notice"><strong>Important:</strong> This dashboard is read-only. If historical data has gaps, results are partial diagnostics—not a complete 12-month backtest. Fee-adjusted USD P&L is not shown until verified product metadata is connected to every simulated trade.</section>
         <footer><span>CRT-TBS Research · No live orders</span><span id="last-updated">Last checked —</span></footer>
       </main>
