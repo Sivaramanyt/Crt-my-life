@@ -123,7 +123,7 @@ def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str
     latest_closed_age = (
         max(0, now - (latest.time + TIMEFRAMES["15m"])) if latest else None
     )
-    if latest_closed_age is not None and latest_closed_age > 30 * 60:
+    if latest_closed_age is not None and latest_closed_age > 30 * 60 and status == "limit_entry_waiting":
         status = "stale_market_data"
 
     return {
