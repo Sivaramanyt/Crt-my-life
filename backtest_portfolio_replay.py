@@ -176,7 +176,7 @@ def run_portfolio_replay(
             )
             sizing = size_linear_contracts(
                 spec, equity, risk, Decimal(str(order.limit_price)),
-                Decimal(str(estimated_stop)),
+                Decimal(str(estimated_stop)), slippage_fraction=slip,
             )
             if sizing.contracts <= 0:
                 rejected.append({
@@ -265,7 +265,7 @@ def run_portfolio_replay(
             contracts = sizing.contracts
             risk_budget = float(sizing.risk_budget_usd)
             outcome_r = net_r
-            equity = max(Decimal("0"), equity * (Decimal("1") + risk * cost.net_r))
+            equity = max(Decimal("0"), equity + cost.net_pnl_usd)
         else:
             outcome_r = gross_r
         outcome = "win" if outcome_r > 0 else ("breakeven" if outcome_r == 0 else "stop")
