@@ -50,6 +50,26 @@ function renderSpecs(data) {
     $("spec-grid").innerHTML += `<p class="warning-line">Missing specs: ${escapeHtml(data.missing_symbols.join(", "))}</p>`;
   }
 }
+function renderCosted(data) {
+  const scenarios = data?.costed_slippage_scenarios || {};
+  const entries = Object.entries(scenarios);
+  $("cost-rows").innerHTML = entries.length ? entries.map(([label, value]) => `
+    <tr><td><strong>${escapeHtml(label)}</strong></td><td>${fmt(value.trade_count)}</td>
+    <td>${Number(value.total_net_r || 0).toFixed(2)}R</td>
+    <td class="${Number(value.total_net_pnl_usd || 0) >= 0 ? "positive" : "negative"}">$ ${Number(value.total_net_pnl_usd || 0).toFixed(2)}</td>
+    <td>$ ${Number(value.total_fees_usd || 0).toFixed(2)}</td>
+    <td>$ ${Number(value.ending_equity_usd || 1000).toFixed(2)}</td></tr>`).join("")
+    : '<tr><td colspan="6" class="empty">Costed results unavailable until every candidate market has valid Delta product metadata.</td></tr>';
+  const sensitivity = data?.risk_slippage_sensitivity || {};
+  const rows = Object.entries(sensitivity);
+  $("sensitivity-rows").innerHTML = rows.length ? rows.map(([label, value]) => `
+    <tr><td><strong>${escapeHtml(label)}</strong></td><td>${fmt(value.trade_count)}</td>
+    <td>${Number(value.total_net_r || 0).toFixed(2)}R</td>
+    <td class="${Number(value.total_net_pnl_usd || 0) >= 0 ? "positive" : "negative"}">$ ${Number(value.total_net_pnl_usd || 0).toFixed(2)}</td>
+    <td>$ ${Number(value.total_fees_usd || 0).toFixed(2)}</td>
+    <td>$ ${Number(value.ending_equity_usd || 1000).toFixed(2)}</td></tr>`).join("")
+    : '<tr><td colspan="6" class="empty">Sensitivity grid unavailable.</td></tr>';
+}
 function renderTrades(portfolio) {
   const trades = portfolio?.trades || [];
   $("trade-rows").innerHTML = trades.length ? trades.map((trade) => {
@@ -98,6 +118,7 @@ async function refresh() {
     const portfolio = data.portfolio || {};
     renderMarkets(markets);
     renderTrades(portfolio);
+    renderCosted(data);
     $("markets-count").textContent = fmt(markets.length || 5);
     $("setup-count").textContent = fmt(markets.reduce((sum, item) => sum + Number(item.detected_setup_count || 0), 0));
     $("trade-count").textContent = fmt(portfolio.trade_count || 0);
@@ -110,6 +131,7 @@ async function refresh() {
     $("coverage-status").textContent = "Diagnostic unavailable";
     $("market-rows").innerHTML = '<tr><td colspan="6" class="empty">Portfolio diagnostic endpoint is not deployed or the database is unavailable.</td></tr>';
     $("trade-rows").innerHTML = '<tr><td colspan="8" class="empty">No trade data available.</td></tr>';
+    renderCosted(null);
     $("setup-count").textContent = "—";
     $("trade-count").textContent = "—";
   }
