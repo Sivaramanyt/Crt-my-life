@@ -27,3 +27,8 @@ footer{display:flex;justify-content:space-between;color:#5f728a;font:10px 'DM Mo
 .signal-state.paper_entry_filled{color:#79dfbd;border-color:#285647;background:#10271f}
 .signal-state.expired_unfilled{color:#91a2b8;border-color:#35445a}
 .signal-state.stale_market_data{color:#f18b9a;border-color:#63333b;background:#2a171c}
+
+.signal-state.paper_position_open{color:#79c5ef;border-color:#28516b;background:#102433}
+.signal-state.paper_stop_loss_hit{color:#f18b9a;border-color:#63333b;background:#2a171c}
+.signal-state.paper_target_hit{color:#79dfbd;border-color:#285647;background:#10271f}
+.group-count{display:inline-block;margin-left:4px;padding:2px 5px;border-radius:5px;background:#253750;color:#a9c5e7;font:9px 'DM Mono',monospace}
