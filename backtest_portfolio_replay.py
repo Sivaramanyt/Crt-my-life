@@ -165,6 +165,12 @@ def run_portfolio_replay(
         order = setup.pending_order
         created_at = order.created_at
 
+        if product_specs is not None and equity <= 0:
+            rejected.append({
+                "symbol": setup.symbol, "created_at": created_at,
+                "reason": "simulated_equity_depleted",
+            })
+            continue
         if unresolved is not None or created_at < busy_until:
             rejected.append({
                 "symbol": setup.symbol, "created_at": created_at,
