@@ -1,8 +1,10 @@
 import unittest
 from decimal import Decimal
+from unittest.mock import Mock, patch
 
 from delta_product_specs import (
     DeltaProductSpec, ExitFill, approved_slippage_sensitivity,
+    fetch_delta_product_snapshot,
     calculate_net_trade_result, calculate_round_trip_fees, size_linear_contracts,
 )
 
@@ -126,6 +128,30 @@ class DeltaProductSpecTests(unittest.TestCase):
                 spec, "long", 1, "1", "0.9",
                 [ExitFill(Decimal("1.1"), Decimal("1"))], "1.0",
             )
+
+
+    @patch("delta_product_specs.requests.get")
+    def test_fetches_public_read_only_product_snapshot(self, get):
+        response = Mock()
+        response.json.return_value = {"success": True, "result": [product()]}
+        response.raise_for_status.return_value = None
+        get.return_value = response
+        snapshot = fetch_delta_product_snapshot()
+        self.assertIn("XRPUSD", snapshot.specs)
+        self.assertEqual(snapshot.specs["XRPUSD"].contract_value, Decimal("1"))
+        self.assertIn("SUIUSD", snapshot.missing_symbols)
+        self.assertTrue(snapshot.retrieved_at_utc.endswith("+00:00"))
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["timeout"], 10.0)
+
+    @patch("delta_product_specs.requests.get")
+    def test_rejects_unsuccessful_product_api_response(self, get):
+        response = Mock()
+        response.json.return_value = {"success": False, "result": []}
+        response.raise_for_status.return_value = None
+        get.return_value = response
+        with self.assertRaisesRegex(ValueError, "unsuccessful"):
+            fetch_delta_product_snapshot()
 
 
 if __name__ == "__main__":
