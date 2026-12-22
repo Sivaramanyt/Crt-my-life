@@ -94,6 +94,9 @@ def _validate_input(item: PortfolioSetup) -> None:
         raise ValueError("pending order does not match Model #1 event")
     if not any(c.time == order.created_at for c in item.candles):
         raise ValueError("CISD candle is absent from the supplied segment")
+    model1_candle = setup.model1_event.model1_candle
+    if model1_candle.time >= order.created_at or model1_candle not in item.candles:
+        raise ValueError("Model #1 candle must precede CISD and belong to this segment")
 
 
 def _realized_r(levels: FilledTradeLevels, events: Sequence[ExitEvent]) -> float:
@@ -107,8 +110,6 @@ def _realized_r(levels: FilledTradeLevels, events: Sequence[ExitEvent]) -> float
 
 def run_portfolio_replay(
     candidates: Sequence[PortfolioSetup],
-    starting_equity: float = 1000.0,
-    risk_fraction: float = 0.01,
 ) -> PortfolioReplayResult:
     """Replay setup candidates in CISD-time order with deterministic tie breaks.
 
@@ -119,11 +120,6 @@ def run_portfolio_replay(
     on bars strictly after its fill bar. An unresolved open position blocks
     every later candidate. No costs, contract sizing, or USD P&L are inferred.
     """
-    if not isfinite(float(starting_equity)) or starting_equity <= 0:
-        raise ValueError("starting_equity must be finite and positive")
-    if not isfinite(float(risk_fraction)) or not 0 < risk_fraction <= 1:
-        raise ValueError("risk_fraction must be between zero and one")
-
     items = list(candidates)
     for item in items:
         _validate_input(item)
