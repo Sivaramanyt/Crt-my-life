@@ -337,3 +337,35 @@ def run_portfolio_slippage_sensitivity(
         )
         for label, slippage in scenarios
     }
+
+
+
+def run_portfolio_parameter_sensitivity(
+    candidates: Sequence[PortfolioSetup],
+    product_specs: Mapping[str, DeltaProductSpec],
+    starting_equity_usd: Decimal | str | float = Decimal("1000"),
+) -> dict[str, PortfolioReplayResult]:
+    """Run the full 3 slippage x 3 risk-fraction costed sensitivity grid."""
+    candidate_items = tuple(candidates)
+    missing = sorted({item.setup.symbol for item in candidate_items} - set(product_specs))
+    if missing:
+        raise ValueError(f"missing verified product specs for: {', '.join(missing)}")
+    slippages = (
+        ("0.05%", Decimal("0.0005")),
+        ("0.10%", Decimal("0.0010")),
+        ("0.20%", Decimal("0.0020")),
+    )
+    risks = (
+        ("0.5%", Decimal("0.005")),
+        ("1.0%", Decimal("0.01")),
+        ("2.0%", Decimal("0.02")),
+    )
+    results = {}
+    for slip_label, slip in slippages:
+        for risk_label, risk in risks:
+            results[f"{slip_label} / {risk_label} risk"] = run_portfolio_replay(
+                candidate_items, product_specs=product_specs,
+                starting_equity_usd=starting_equity_usd,
+                risk_fraction=risk, slippage_fraction=slip,
+            )
+    return results
