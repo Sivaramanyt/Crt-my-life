@@ -44,10 +44,15 @@ function renderSpecs(data) {
         <dt>Tick size</dt><dd>${escapeHtml(spec.tick_size)}</dd>
         <dt>Maker fee</dt><dd>${(Number(spec.maker_commission_rate) * 100).toFixed(3)}%</dd>
         <dt>Taker fee</dt><dd>${(Number(spec.taker_commission_rate) * 100).toFixed(3)}%</dd>
+        <dt>Settlement</dt><dd>${escapeHtml(spec.settling_asset)}</dd>
       </dl>
     </article>`).join("") : '<p class="empty">Product metadata endpoint is not available yet. Contract sizing remains blocked.</p>';
   if (data?.missing_symbols?.length) {
     $("spec-grid").innerHTML += `<p class="warning-line">Missing specs: ${escapeHtml(data.missing_symbols.join(", "))}</p>`;
+  }
+  const unsupported = entries.filter(([, spec]) => !spec.usd_cost_model_supported).map(([symbol]) => symbol);
+  if (unsupported.length) {
+    $("spec-grid").innerHTML += `<p class="warning-line">USD cost/P&amp;L blocked pending settlement FX model: ${escapeHtml(unsupported.join(", "))}</p>`;
   }
 }
 function renderCosted(data) {
