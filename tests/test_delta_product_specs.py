@@ -2,7 +2,8 @@ import unittest
 from decimal import Decimal
 
 from delta_product_specs import (
-    DeltaProductSpec, calculate_round_trip_fees, size_linear_contracts,
+    DeltaProductSpec, ExitFill, approved_slippage_sensitivity,
+    calculate_net_trade_result, calculate_round_trip_fees, size_linear_contracts,
 )
 
 
@@ -84,6 +85,47 @@ class DeltaProductSpecTests(unittest.TestCase):
         sizing = size_linear_contracts(spec, "100000", "0.01", "1", "0.9")
         self.assertEqual(sizing.contracts, 2)
         self.assertTrue(sizing.capped_by_position_limit)
+
+
+    def test_slippage_sensitivity_uses_approved_three_scenarios(self):
+        spec = DeltaProductSpec.from_product(product())
+        result = approved_slippage_sensitivity(
+            spec, "long", 10, "1", "0.9",
+            [ExitFill(Decimal("1.1"), Decimal("0.5")),
+             ExitFill(Decimal("1.2"), Decimal("0.5"))],
+        )
+        self.assertEqual(tuple(result), ("0.05%", "0.10%", "0.20%"))
+        self.assertGreater(result["0.05%"].net_r, result["0.10%"].net_r)
+        self.assertGreater(result["0.10%"].net_r, result["0.20%"].net_r)
+
+    def test_slippage_is_applied_adversely_to_long_and_short_exits(self):
+        spec = DeltaProductSpec.from_product(product())
+        long_result = calculate_net_trade_result(
+            spec, "long", 1, "1", "0.9",
+            [ExitFill(Decimal("1.1"), Decimal("1"))], "0.01",
+        )
+        short_result = calculate_net_trade_result(
+            spec, "short", 1, "1", "1.1",
+            [ExitFill(Decimal("0.9"), Decimal("1"))], "0.01",
+        )
+        self.assertLess(long_result.gross_pnl_usd, Decimal("0.1"))
+        self.assertLess(short_result.gross_pnl_usd, Decimal("0.1"))
+
+    def test_exit_fractions_must_close_full_position(self):
+        spec = DeltaProductSpec.from_product(product())
+        with self.assertRaisesRegex(ValueError, "sum exactly to one"):
+            calculate_net_trade_result(
+                spec, "long", 1, "1", "0.9",
+                [ExitFill(Decimal("1.1"), Decimal("0.5"))], "0.001",
+            )
+
+    def test_invalid_slippage_rejected(self):
+        spec = DeltaProductSpec.from_product(product())
+        with self.assertRaisesRegex(ValueError, "slippage_fraction"):
+            calculate_net_trade_result(
+                spec, "long", 1, "1", "0.9",
+                [ExitFill(Decimal("1.1"), Decimal("1"))], "1.0",
+            )
 
 
 if __name__ == "__main__":
