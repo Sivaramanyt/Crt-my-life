@@ -351,6 +351,7 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
                 "retrieved_at_utc": result.product_snapshot_at_utc,
                 "source_url": result.product_source_url,
                 "missing_symbols": list(result.missing_product_specs),
+                "unsupported_usd_cost_symbols": list(result.unsupported_product_specs),
                 "error": result.product_metadata_error,
             },
             "portfolio": {
@@ -425,6 +426,7 @@ def get_backtest_delta_product_specs() -> dict[str, Any]:
                     "quoting_asset": spec.quoting_asset,
                     "underlying_asset": spec.underlying_asset,
                     "settling_asset": spec.settling_asset,
+                    "usd_cost_model_supported": spec.usd_cost_model_supported,
                 }
                 for symbol, spec in sorted(snapshot.specs.items())
             },
