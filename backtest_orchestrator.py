@@ -50,6 +50,7 @@ class HistoricalPortfolioReplay:
     costed_scenarios: dict[str, PortfolioReplayResult] | None = None
     parameter_sensitivity: dict[str, PortfolioReplayResult] | None = None
     missing_product_specs: tuple[str, ...] = ()
+    unsupported_product_specs: tuple[str, ...] = ()
     product_snapshot_at_utc: str | None = None
     product_source_url: str | None = None
     product_metadata_error: str | None = None
@@ -148,9 +149,14 @@ def run_historical_portfolio_replay(
         market.symbol for market in markets
         if product_specs is None or market.symbol not in product_specs
     )
+    unsupported_specs = tuple(
+        market.symbol for market in markets
+        if product_specs is not None and market.symbol in product_specs
+        and not product_specs[market.symbol].usd_cost_model_supported
+    )
     costed = None
     parameter_sensitivity = None
-    if product_specs is not None and not missing_specs:
+    if product_specs is not None and not missing_specs and not unsupported_specs:
         parameter_sensitivity = run_portfolio_parameter_sensitivity(
             portfolio_candidates, product_specs,
             starting_equity_usd=Decimal("1000"),
@@ -166,6 +172,7 @@ def run_historical_portfolio_replay(
         costed_scenarios=costed,
         parameter_sensitivity=parameter_sensitivity,
         missing_product_specs=missing_specs,
+        unsupported_product_specs=unsupported_specs,
         product_snapshot_at_utc=product_snapshot_at_utc,
         product_source_url=product_source_url,
         product_metadata_error=product_metadata_error,
