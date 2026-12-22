@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Iterable
 
+from strategy_engine import SYMBOLS
+
 
 @dataclass(frozen=True)
 class RealizedTrade:
@@ -18,7 +20,7 @@ class RealizedTrade:
     net_r: float
 
     def validate(self) -> None:
-        if not self.symbol or self.symbol == "XAUTUSD":
+        if self.symbol not in SYMBOLS:
             raise ValueError("trade symbol must be an approved non-gold market")
         if isinstance(self.exit_time, bool) or not isinstance(self.exit_time, int) or self.exit_time < 0:
             raise ValueError("exit_time must be a non-negative integer")
