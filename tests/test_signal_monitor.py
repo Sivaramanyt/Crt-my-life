@@ -65,7 +65,7 @@ class SignalMonitorTests(unittest.TestCase):
 
         with patch.object(signal_monitor.requests, "get", return_value=Response()):
             candles, raw_count, warnings = signal_monitor._fetch_closed_candles(
-                "XRPUSD", "15m", now=1800
+                "XRPUSD", "15m", now=1799
             )
         self.assertEqual(raw_count, 3)
         self.assertEqual([c.time for c in candles], [0])
