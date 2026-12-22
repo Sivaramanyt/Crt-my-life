@@ -8,8 +8,11 @@ underlying matches the approved symbol are accepted.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from typing import Any, Mapping
+
+import requests
 
 from strategy_engine import SYMBOLS
 
@@ -311,3 +314,46 @@ def approved_slippage_sensitivity(
         )
         for scenario in scenarios
     }
+
+
+@dataclass(frozen=True)
+class DeltaProductSnapshot:
+    retrieved_at_utc: str
+    source_url: str
+    specs: dict[str, DeltaProductSpec]
+    missing_symbols: tuple[str, ...]
+
+
+def fetch_delta_product_snapshot(timeout_seconds: float = 10.0) -> DeltaProductSnapshot:
+    """Fetch a public read-only Delta India product snapshot for approved symbols."""
+    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be positive")
+    response = requests.get(
+        DELTA_INDIA_PRODUCTS_URL,
+        params={"contract_types": "perpetual_futures", "states": "live"},
+        headers={"Accept": "application/json"},
+        timeout=timeout_seconds,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, Mapping) or payload.get("success") is not True:
+        raise ValueError("Delta products API returned an unsuccessful response")
+    products = payload.get("result")
+    if not isinstance(products, list):
+        raise ValueError("Delta products API result must be a list")
+
+    by_symbol: dict[str, DeltaProductSpec] = {}
+    for raw in products:
+        if not isinstance(raw, Mapping) or raw.get("symbol") not in SYMBOLS:
+            continue
+        symbol = raw["symbol"]
+        if symbol in by_symbol:
+            raise ValueError(f"duplicate Delta product returned for {symbol}")
+        by_symbol[symbol] = DeltaProductSpec.from_product(raw)
+
+    return DeltaProductSnapshot(
+        retrieved_at_utc=datetime.now(timezone.utc).isoformat(),
+        source_url=DELTA_INDIA_PRODUCTS_URL,
+        specs=by_symbol,
+        missing_symbols=tuple(symbol for symbol in SYMBOLS if symbol not in by_symbol),
+    )
