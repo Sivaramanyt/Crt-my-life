@@ -372,7 +372,7 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
                     "total_net_r": sum(trade.net_r or 0.0 for trade in scenario.trades),
                     "total_net_pnl_usd": sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
                     "total_fees_usd": sum(trade.fees_usd or 0.0 for trade in scenario.trades),
-                    "ending_equity_usd": 1000.0 + sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
+                    "ending_equity_usd": scenario.ending_equity_usd,
                 }
                 for label, scenario in (result.costed_scenarios or {}).items()
             },
