@@ -21,8 +21,18 @@
         <section class="metrics" aria-label="Overview metrics">
           <article class="metric-card"><span>Markets monitored</span><strong id="markets-count">5</strong><small>Approved trading candidates</small></article>
           <article class="metric-card"><span>12-month data status</span><strong id="history-status">Checking</strong><small id="history-caption">Waiting for backend</small></article>
-          <article class="metric-card"><span>Forward candidates</span><strong id="setup-count">—</strong><small>Closed-candle signals · paper only</small></article>
+          <article class="metric-card"><span>Forward candidates</span><strong id="setup-count">—</strong><small>All unique setups · paper only</small></article>
           <article class="metric-card"><span>Simulated trades</span><strong id="trade-count">—</strong><small>Price-based replay, before costs</small></article>
+        </section>
+        <section class="metrics" aria-label="Forward paper trade status">
+          <article class="metric-card"><span>Pending entries</span><strong id="forward-pending-count">—</strong><small>Waiting for strict candle penetration</small></article>
+          <article class="metric-card"><span>Open paper positions</span><strong id="forward-open-count">—</strong><small>Filled, awaiting stop or target</small></article>
+          <article class="metric-card"><span>Closed paper positions</span><strong id="forward-closed-count">—</strong><small>Stop-loss or 3R target reached</small></article>
+          <article class="metric-card"><span>Grouped candidates</span><strong id="forward-group-count">—</strong><small>Related setups consolidated for display</small></article>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">FORWARD MARKET SUMMARY</p><h2>Paper lifecycle by market</h2></div><span class="subtle-tag">Research only</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Market</th><th>Unique setups</th><th>Pending</th><th>Open</th><th>Targets</th><th>Stops</th><th>Expired</th></tr></thead><tbody id="forward-market-rows"><tr><td colspan="7" class="empty">Waiting for forward scan summary…</td></tr></tbody></table></div>
         </section>
         <section class="panel">
           <div class="panel-heading"><div><p class="eyebrow">FORWARD SIGNAL MONITOR</p><h2>Upcoming trade candidates</h2></div><span id="signal-scan-status" class="subtle-tag">Waiting for scan</span></div>
