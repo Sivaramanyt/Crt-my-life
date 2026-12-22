@@ -21,8 +21,13 @@
         <section class="metrics" aria-label="Overview metrics">
           <article class="metric-card"><span>Markets monitored</span><strong id="markets-count">5</strong><small>Approved trading candidates</small></article>
           <article class="metric-card"><span>12-month data status</span><strong id="history-status">Checking</strong><small id="history-caption">Waiting for backend</small></article>
-          <article class="metric-card"><span>Detected setups</span><strong id="setup-count">—</strong><small>Across available contiguous segments</small></article>
+          <article class="metric-card"><span>Forward candidates</span><strong id="setup-count">—</strong><small>Closed-candle signals · paper only</small></article>
           <article class="metric-card"><span>Simulated trades</span><strong id="trade-count">—</strong><small>Price-based replay, before costs</small></article>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">FORWARD SIGNAL MONITOR</p><h2>Upcoming trade candidates</h2></div><span id="signal-scan-status" class="subtle-tag">Waiting for scan</span></div>
+          <p class="signal-note">Recent closed-candle CRT-TBS setups only. Entries are simulated on paper; no exchange orders are placed.</p>
+          <div class="table-wrap"><table><thead><tr><th>Market</th><th>Side</th><th>Status</th><th>CRT midpoint</th><th>Entry</th><th>Stop-loss</th><th>3R target</th><th>CISD confirmed</th></tr></thead><tbody id="signal-rows"><tr><td colspan="8" class="empty">Waiting for forward signal scan…</td></tr></tbody></table></div>
         </section>
         <section class="panel">
           <div class="panel-heading"><div><p class="eyebrow">MARKET COVERAGE</p><h2>Historical data integrity</h2></div><span id="coverage-status" class="subtle-tag">Loading</span></div>
