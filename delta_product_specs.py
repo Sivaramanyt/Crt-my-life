@@ -170,6 +170,7 @@ def size_linear_contracts(
     entry_price: Decimal | str | float,
     stop_price: Decimal | str | float,
     fee_role: str = "taker",
+    slippage_fraction: Decimal | str | float = Decimal("0"),
 ) -> ContractSizing:
     """Floor to whole contracts using stop loss plus conservative round-trip fees.
 
@@ -186,12 +187,17 @@ def size_linear_contracts(
         raise ValueError("entry and stop must be positive and different")
     if fee_role not in ("maker", "taker"):
         raise ValueError("fee_role must be maker or taker")
+    slip = _decimal(slippage_fraction, "slippage_fraction")
+    if not Decimal("0") <= slip < Decimal("1"):
+        raise ValueError("slippage_fraction must be in [0, 1)")
 
     risk_budget = equity * risk
-    per_contract_stop = abs(entry - stop) * spec.contract_value
+    # A stop-market exit is stressed adversely; limit entry remains at its limit.
+    adverse_stop = stop * (Decimal("1") - slip if stop < entry else Decimal("1") + slip)
+    per_contract_stop = abs(entry - adverse_stop) * spec.contract_value
     rate = spec.taker_commission_rate if fee_role == "taker" else spec.maker_commission_rate
     per_contract_entry_fee = entry * spec.contract_value * rate
-    per_contract_exit_fee = stop * spec.contract_value * rate
+    per_contract_exit_fee = adverse_stop * spec.contract_value * rate
     per_contract_fees = (per_contract_entry_fee + per_contract_exit_fee) * (Decimal("1") + GST_RATE)
     per_contract_risk = per_contract_stop + per_contract_fees
     raw_contracts = int((risk_budget / per_contract_risk).to_integral_value(rounding=ROUND_FLOOR))
