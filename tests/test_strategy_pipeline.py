@@ -44,8 +44,9 @@ class StrategyPipelineTests(unittest.TestCase):
                 "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
             )
 
-        swing.assert_called_once_with(candles, 2, "long")
-        detector.assert_called_once_with(candles, tbs, 2, 100.5)
+        self.assertEqual(swing.call_args.args, (candles, 2, "long"))
+        self.assertIn("confirmed_swings", swing.call_args.kwargs)
+        detector.assert_called_once_with(candles, tbs, 2, 100.5, segment_validated=True)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].pending_order.side, "long")
         self.assertEqual(result[0].pending_order.limit_price, 100)
@@ -77,8 +78,9 @@ class StrategyPipelineTests(unittest.TestCase):
                 "XRPUSD", context, candles, [pipeline.DisplacementCandidate(4)]
             )
 
-        swing.assert_called_once_with(candles, 4, "short")
-        detector.assert_called_once_with(candles, tbs, 4, 97)
+        self.assertEqual(swing.call_args.args, (candles, 4, "short"))
+        self.assertIn("confirmed_swings", swing.call_args.kwargs)
+        detector.assert_called_once_with(candles, tbs, 4, 97, segment_validated=True)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].pending_order.side, "short")
         self.assertEqual(result[0].pending_order.created_at, 3600)
@@ -117,7 +119,7 @@ class StrategyPipelineTests(unittest.TestCase):
         candles, context, tbs, model1, cisd = _fixture()
         seen = []
 
-        def model1_detector(_candles, _tbs, index, swing):
+        def model1_detector(_candles, _tbs, index, swing, **kwargs):
             seen.append(index)
             return model1 if index == 2 else None
 
