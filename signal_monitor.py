@@ -104,7 +104,11 @@ def _signal_status(
     """Derive pending/fill/expiry from candles strictly after order creation."""
     observed = list(later_candles[:MAX_PENDING_CANDLES])
     for index, candle in enumerate(observed, start=1):
-        execution_candle = ExecutionCandle(\n            time=candle.time, open=candle.open, high=candle.high,\n            low=candle.low, close=candle.close\n        )\n        if limit_order_filled(order, execution_candle):
+        execution_candle = ExecutionCandle(
+            time=candle.time, open=candle.open, high=candle.high,
+            low=candle.low, close=candle.close
+        )
+        if limit_order_filled(order, execution_candle):
             return "paper_entry_filled", candle.time, index
     if pending_order_expired(len(observed)):
         return "expired_unfilled", None, len(observed)
