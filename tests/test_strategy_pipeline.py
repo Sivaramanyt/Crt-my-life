@@ -8,7 +8,7 @@ import strategy_pipeline as pipeline
 from strategy_engine import Candle
 
 
-def _fixture():
+def _fixture(side="long"):
     candles = [
         Candle(0, 100, 101, 99, 100),
         Candle(900, 100, 101, 98, 99),
@@ -16,9 +16,9 @@ def _fixture():
         Candle(2700, 100, 103, 99, 102),
     ]
     context = SimpleNamespace(is_qualified=True)
-    tbs = SimpleNamespace(side="long", candle_index=0, candle_time=0)
+    tbs = SimpleNamespace(side=side, candle_index=0, candle_time=0)
     model1 = SimpleNamespace(
-        side="long", tbs_index=0, model1_index=1, displacement_index=2,
+        side=side, tbs_index=0, model1_index=1, displacement_index=2,
         model1_candle=candles[1],
     )
     cisd = SimpleNamespace(cisd_index=3)
@@ -26,33 +26,62 @@ def _fixture():
 
 
 class StrategyPipelineTests(unittest.TestCase):
-    def test_pipeline_wires_confirmed_setup_to_pending_limit(self):
-        candles, context, tbs, model1, cisd = _fixture()
+    def test_pipeline_automatically_uses_confirmed_swing_for_long_setup(self):
+        candles, context, tbs, model1, cisd = _fixture("long")
+        pivot = SimpleNamespace(price=100.5, kind="high", confirmed_at_index=1)
         with (
             patch.object(pipeline, "detect_tbs_events", return_value=(tbs,)),
-            patch.object(pipeline, "detect_model1_for_displacement", return_value=model1),
+            patch.object(pipeline, "select_confirmed_swing", return_value=pivot) as swing,
+            patch.object(pipeline, "detect_model1_for_displacement", return_value=model1) as detector,
             patch.object(pipeline, "detect_cisd_after_model1", return_value=cisd),
         ):
             result = pipeline.build_setup_candidates(
-                "XRPUSD", context, candles,
-                [pipeline.DisplacementCandidate(2, 100)],
+                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
             )
 
+        swing.assert_called_once_with(candles, 2, "long")
+        detector.assert_called_once_with(candles, tbs, 2, 100.5)
         self.assertEqual(len(result), 1)
-        setup = result[0]
-        self.assertIs(setup.tbs_event, tbs)
-        self.assertIs(setup.model1_event, model1)
-        self.assertIs(setup.cisd_event, cisd)
-        self.assertEqual(setup.pending_order.side, "long")
-        self.assertEqual(setup.pending_order.limit_price, 100)
-        self.assertEqual(setup.pending_order.created_at, 2700)
+        self.assertEqual(result[0].pending_order.side, "long")
+        self.assertEqual(result[0].pending_order.limit_price, 100)
+        self.assertEqual(result[0].pending_order.created_at, 2700)
+
+    def test_short_setup_automatically_selects_swing_low(self):
+        candles, context, tbs, model1, cisd = _fixture("short")
+        pivot = SimpleNamespace(price=98.5, kind="low", confirmed_at_index=1)
+        with (
+            patch.object(pipeline, "detect_tbs_events", return_value=(tbs,)),
+            patch.object(pipeline, "select_confirmed_swing", return_value=pivot) as swing,
+            patch.object(pipeline, "detect_model1_for_displacement", return_value=model1) as detector,
+            patch.object(pipeline, "detect_cisd_after_model1", return_value=cisd),
+        ):
+            result = pipeline.build_setup_candidates(
+                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
+            )
+
+        swing.assert_called_once_with(candles, 2, "short")
+        detector.assert_called_once_with(candles, tbs, 2, 98.5)
+        self.assertEqual(len(result), 1)
+
+    def test_candidate_without_previously_confirmed_swing_is_skipped(self):
+        candles, context, tbs, *_ = _fixture()
+        with (
+            patch.object(pipeline, "detect_tbs_events", return_value=(tbs,)),
+            patch.object(pipeline, "select_confirmed_swing", return_value=None),
+            patch.object(pipeline, "detect_model1_for_displacement") as detector,
+        ):
+            result = pipeline.build_setup_candidates(
+                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
+            )
+
+        self.assertEqual(result, ())
+        detector.assert_not_called()
 
     def test_pipeline_returns_empty_when_no_tbs(self):
         candles, context, *_ = _fixture()
         with patch.object(pipeline, "detect_tbs_events", return_value=()):
             result = pipeline.build_setup_candidates(
-                "XRPUSD", context, candles,
-                [pipeline.DisplacementCandidate(2, 100)],
+                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
             )
         self.assertEqual(result, ())
 
@@ -61,8 +90,7 @@ class StrategyPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unique"):
             pipeline.build_setup_candidates(
                 "XRPUSD", context, candles,
-                [pipeline.DisplacementCandidate(2, 100),
-                 pipeline.DisplacementCandidate(2, 101)],
+                [pipeline.DisplacementCandidate(2), pipeline.DisplacementCandidate(2)],
             )
 
     def test_pipeline_uses_first_valid_displacement_in_time_order(self):
@@ -75,13 +103,13 @@ class StrategyPipelineTests(unittest.TestCase):
 
         with (
             patch.object(pipeline, "detect_tbs_events", return_value=(tbs,)),
+            patch.object(pipeline, "select_confirmed_swing", return_value=SimpleNamespace(price=100)),
             patch.object(pipeline, "detect_model1_for_displacement", side_effect=model1_detector),
             patch.object(pipeline, "detect_cisd_after_model1", return_value=cisd),
         ):
             result = pipeline.build_setup_candidates(
                 "XRPUSD", context, candles,
-                [pipeline.DisplacementCandidate(3, 101),
-                 pipeline.DisplacementCandidate(2, 100)],
+                [pipeline.DisplacementCandidate(3), pipeline.DisplacementCandidate(2)],
             )
 
         self.assertEqual(len(result), 1)
@@ -90,5 +118,3 @@ class StrategyPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-# Tests intentionally use unittest to match the repository CI runner.
