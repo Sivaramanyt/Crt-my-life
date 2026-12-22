@@ -20,6 +20,37 @@ function setStatus(text, state) {
   $("service-status").className = `status-pill ${state}`;
   $("service-status").innerHTML = `<i></i>${escapeHtml(text)}`;
 }
+function renderSignals(data) {
+  const signals = data?.signals || [];
+  const labels = {
+    limit_entry_waiting: "Limit waiting",
+    paper_entry_filled: "Paper filled",
+    expired_unfilled: "Expired",
+    stale_market_data: "Data stale",
+  };
+  const rows = signals.map((signal) => {
+    const side = signal.side === "long" ? "long" : "short";
+    const status = labels[signal.status] || signal.status || "Unknown";
+    return '<tr>' +
+      '<td><strong>' + escapeHtml(signal.symbol) + '</strong></td>' +
+      '<td><span class="side ' + side + '">' + escapeHtml(side) + '</span></td>' +
+      '<td><span class="signal-state ' + escapeHtml(signal.status) + '">' + escapeHtml(status) + '</span></td>' +
+      '<td>' + escapeHtml(signal.crt_midpoint) + '</td>' +
+      '<td>' + escapeHtml(signal.entry_price) + '</td>' +
+      '<td>' + escapeHtml(signal.stop_loss) + '</td>' +
+      '<td>' + escapeHtml(signal.target_3r) + '</td>' +
+      '<td>' + dateTime(signal.cisd_time) + '</td></tr>';
+  });
+  $("signal-rows").innerHTML = rows.length
+    ? rows.join("")
+    : '<tr><td colspan="8" class="empty">No recent CISD-confirmed Model #1 entries. The monitor will keep checking new closed candles.</td></tr>';
+  const errors = data?.market_errors?.length || 0;
+  $("signal-scan-status").textContent = data
+    ? (data.signal_count || 0) + " candidates · " + (errors ? errors + " market errors" : "all markets scanned")
+    : "Unavailable";
+  $("signal-scan-status").className = errors ? "subtle-tag warning-text" : "subtle-tag";
+  $("setup-count").textContent = data ? fmt(data.signal_count || 0) : "—";
+}
 function renderMarkets(items = []) {
   $("market-rows").innerHTML = items.length ? items.map((item) => {
     const four = item.four_hour || {};
@@ -94,11 +125,12 @@ async function refresh() {
   $("refresh").disabled = true;
   $("refresh").textContent = "↻ Loading";
   setStatus("Connecting", "pending");
-  const [health, readiness, specs, diagnostic] = await Promise.allSettled([
+  const [health, readiness, specs, diagnostic, forward] = await Promise.allSettled([
     get("/health"),
     get("/backtest/xrpusd/readiness"),
     get("/backtest/delta-products"),
     get("/backtest/portfolio/diagnostic"),
+    get("/signals/forward"),
   ]);
   if (health.status === "fulfilled" && health.value.status === "healthy") {
     setStatus("API online · read-only", "good");
@@ -117,6 +149,8 @@ async function refresh() {
   }
   if (specs.status === "fulfilled") renderSpecs(specs.value);
   else renderSpecs(null);
+  if (forward.status === "fulfilled") renderSignals(forward.value);
+  else { renderSignals(null); $("signal-rows").innerHTML = '<tr><td colspan="8" class="empty">Forward signal endpoint is not reachable.</td></tr>'; }
   if (diagnostic.status === "fulfilled") {
     const data = diagnostic.value;
     const markets = data.markets || [];
@@ -125,7 +159,6 @@ async function refresh() {
     renderTrades(portfolio);
     renderCosted(data);
     $("markets-count").textContent = fmt(markets.length || 5);
-    $("setup-count").textContent = fmt(markets.reduce((sum, item) => sum + Number(item.detected_setup_count || 0), 0));
     $("trade-count").textContent = fmt(portfolio.trade_count || 0);
     $("coverage-status").textContent = data.full_history_complete ? "Complete history" : "Partial history";
     $("coverage-status").className = data.full_history_complete ? "subtle-tag good-text" : "subtle-tag warning-text";
@@ -146,3 +179,4 @@ async function refresh() {
 }
 $("refresh").addEventListener("click", refresh);
 refresh();
+setInterval(refresh, 60_000);
