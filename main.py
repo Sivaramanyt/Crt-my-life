@@ -22,6 +22,7 @@ from backtest_engine import xrpusd_backtest_readiness
 from historical_gap_repair import repair_historical_gaps
 from delta_product_specs import fetch_delta_product_snapshot
 from backtest_database import run_mongodb_portfolio_diagnostic
+from backtest_reporting import summarize_costed_portfolio_trades
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -366,25 +367,16 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
             },
             "costed_slippage_scenarios": {
                 label: {
+                    **summarize_costed_portfolio_trades(scenario.trades, 1000.0),
                     "mode": scenario.mode,
-                    "trade_count": len(scenario.trades),
                     "trades": [asdict(trade) for trade in scenario.trades],
                     "rejected_setups": list(scenario.rejected_setups),
-                    "total_net_r": sum(trade.net_r or 0.0 for trade in scenario.trades),
-                    "total_net_pnl_usd": sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
-                    "total_fees_usd": sum(trade.fees_usd or 0.0 for trade in scenario.trades),
-                    "ending_equity_usd": scenario.ending_equity_usd,
+                    "open_trade": scenario.open_trade,
                 }
                 for label, scenario in (result.costed_scenarios or {}).items()
             },
             "risk_slippage_sensitivity": {
-                label: {
-                    "trade_count": len(scenario.trades),
-                    "total_net_r": sum(trade.net_r or 0.0 for trade in scenario.trades),
-                    "total_net_pnl_usd": sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
-                    "total_fees_usd": sum(trade.fees_usd or 0.0 for trade in scenario.trades),
-                    "ending_equity_usd": 1000.0 + sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
-                }
+                label: summarize_costed_portfolio_trades(scenario.trades, 1000.0)
                 for label, scenario in (result.parameter_sensitivity or {}).items()
             },
             "note": (
