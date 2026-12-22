@@ -206,3 +206,108 @@ def size_linear_contracts(
         estimated_total_risk_usd=total,
         capped_by_position_limit=raw_contracts > spec.position_size_limit,
     )
+
+
+@dataclass(frozen=True)
+class ExitFill:
+    price: Decimal
+    position_fraction: Decimal
+    role: str = "taker"
+
+
+@dataclass(frozen=True)
+class NetTradeCost:
+    gross_pnl_usd: Decimal
+    fees_including_gst_usd: Decimal
+    net_pnl_usd: Decimal
+    initial_stop_risk_usd: Decimal
+    net_r: Decimal
+    slippage_fraction: Decimal
+
+
+def calculate_net_trade_result(
+    spec: DeltaProductSpec,
+    side: str,
+    contracts: int,
+    entry_price: Decimal | str | float,
+    stop_price: Decimal | str | float,
+    exits: list[ExitFill] | tuple[ExitFill, ...],
+    slippage_fraction: Decimal | str | float,
+    entry_role: str = "taker",
+) -> NetTradeCost:
+    """Calculate net R with adverse exit-only slippage and fee GST.
+
+    Entry is a limit fill and remains at its limit price; slippage is applied
+    adversely to each exit fill. Taker is the conservative default because
+    OHLC candles cannot prove maker execution. Exit fractions must close 100%
+    of the position. This is a deterministic stress model, not order-book
+    microstructure simulation.
+    """
+    if side not in ("long", "short"):
+        raise ValueError("side must be long or short")
+    if isinstance(contracts, bool) or not isinstance(contracts, int) or contracts <= 0:
+        raise ValueError("contracts must be a positive integer")
+    entry = _decimal(entry_price, "entry_price")
+    stop = _decimal(stop_price, "stop_price")
+    slip = _decimal(slippage_fraction, "slippage_fraction")
+    if entry <= 0 or stop <= 0 or entry == stop:
+        raise ValueError("entry and stop must be positive and different")
+    if not Decimal("0") <= slip < Decimal("1"):
+        raise ValueError("slippage_fraction must be in [0, 1)")
+    if entry_role not in ("maker", "taker"):
+        raise ValueError("entry_role must be maker or taker")
+    if not exits:
+        raise ValueError("at least one exit fill is required")
+
+    total_fraction = sum((_decimal(x.position_fraction, "position_fraction") for x in exits), Decimal("0"))
+    if total_fraction != Decimal("1"):
+        raise ValueError("exit fractions must sum exactly to one")
+
+    multiplier = spec.contract_value * contracts
+    risk_usd = abs(entry - stop) * multiplier
+    direction = Decimal("1") if side == "long" else Decimal("-1")
+    entry_rate = spec.maker_commission_rate if entry_role == "maker" else spec.taker_commission_rate
+    entry_fee = entry * multiplier * entry_rate
+    gross = Decimal("0")
+    exit_fees = Decimal("0")
+
+    for exit_fill in exits:
+        price = _decimal(exit_fill.price, "exit price")
+        fraction = _decimal(exit_fill.position_fraction, "position_fraction")
+        if price <= 0 or fraction <= 0:
+            raise ValueError("exit price and position fraction must be positive")
+        if exit_fill.role not in ("maker", "taker"):
+            raise ValueError("exit role must be maker or taker")
+        # Long positions exit by selling; short positions exit by buying.
+        adjusted = price * (Decimal("1") - slip if side == "long" else Decimal("1") + slip)
+        gross += direction * (adjusted - entry) * multiplier * fraction
+        rate = spec.maker_commission_rate if exit_fill.role == "maker" else spec.taker_commission_rate
+        exit_fees += adjusted * multiplier * fraction * rate
+
+    gst = (entry_fee + exit_fees) * GST_RATE
+    total_fees = entry_fee + exit_fees + gst
+    net = gross - total_fees
+    return NetTradeCost(
+        gross_pnl_usd=gross, fees_including_gst_usd=total_fees,
+        net_pnl_usd=net, initial_stop_risk_usd=risk_usd,
+        net_r=net / risk_usd, slippage_fraction=slip,
+    )
+
+
+def approved_slippage_sensitivity(
+    spec: DeltaProductSpec,
+    side: str,
+    contracts: int,
+    entry_price: Decimal | str | float,
+    stop_price: Decimal | str | float,
+    exits: list[ExitFill] | tuple[ExitFill, ...],
+    entry_role: str = "taker",
+) -> dict[str, NetTradeCost]:
+    """Run the user's approved 0.05%, 0.10%, and 0.20% exit-slip scenarios."""
+    scenarios = (Decimal("0.0005"), Decimal("0.0010"), Decimal("0.0020"))
+    return {
+        f"{(scenario * 100):.2f}%": calculate_net_trade_result(
+            spec, side, contracts, entry_price, stop_price, exits, scenario, entry_role
+        )
+        for scenario in scenarios
+    }
