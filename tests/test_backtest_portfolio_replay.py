@@ -48,7 +48,7 @@ class PortfolioReplayTests(unittest.TestCase):
 
     def test_order_creation_candle_cannot_fill_and_expiry_is_12_bars(self):
         bars = [
-            Candle(i * 900, 100, 101, 99, 100)
+            Candle(i * 900, 100, 101, 100, 100)
             for i in range(15)
         ]
         # The order is created at bar 2; all 12 subsequent bars only touch 100.
