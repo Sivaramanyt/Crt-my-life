@@ -7,7 +7,7 @@ from backtest_orchestrator import (
 )
 from backtest_simulator import PendingLimitOrder
 from delta_product_specs import DeltaProductSpec
-from strategy_engine import Candle
+from strategy_engine import Candle, SYMBOLS
 
 
 def docs(times, model1=False):
