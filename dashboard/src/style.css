@@ -20,3 +20,10 @@ footer{display:flex;justify-content:space-between;color:#5f728a;font:10px 'DM Mo
 .signal-state.paper_entry_filled{color:#79dfbd;border-color:#285647;background:#10271f}
 .signal-state.expired_unfilled{color:#91a2b8;border-color:#35445a}
 .signal-state.stale_market_data{color:#f18b9a;border-color:#63333b;background:#2a171c}
+
+.signal-note{font-size:10px;color:#8295ad;margin:-4px 0 14px;line-height:1.5}
+.signal-state{display:inline-block;border:1px solid #3a4a61;border-radius:6px;padding:4px 7px;font:9px 'DM Mono',monospace;color:#b9c8da;white-space:nowrap}
+.signal-state.limit_entry_waiting{color:#e8bd72;border-color:#6a5230;background:#211c13}
+.signal-state.paper_entry_filled{color:#79dfbd;border-color:#285647;background:#10271f}
+.signal-state.expired_unfilled{color:#91a2b8;border-color:#35445a}
+.signal-state.stale_market_data{color:#f18b9a;border-color:#63333b;background:#2a171c}
