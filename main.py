@@ -18,6 +18,7 @@ from historical_validation import validate_historical_database
 from historical_investigation import investigate_historical_gaps
 from backtest_engine import xrpusd_backtest_readiness
 from historical_gap_repair import repair_historical_gaps
+from delta_product_specs import fetch_delta_product_snapshot
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -313,6 +314,43 @@ def get_xrpusd_backtest_readiness() -> dict[str, Any]:
         raise HTTPException(
             status_code=503,
             detail="XRPUSD backtest readiness check failed. Check MongoDB connectivity and server logs.",
+        )
+
+
+@app.get("/backtest/delta-products")
+def get_backtest_delta_product_specs() -> dict[str, Any]:
+    """Return a fresh read-only product-spec snapshot for approved backtest markets."""
+    try:
+        snapshot = fetch_delta_product_snapshot()
+        return {
+            "retrieved_at_utc": snapshot.retrieved_at_utc,
+            "source_url": snapshot.source_url,
+            "mode": "read-only-product-metadata",
+            "trading_enabled": False,
+            "specs": {
+                symbol: {
+                    "product_id": spec.product_id,
+                    "contract_type": spec.contract_type,
+                    "notional_type": spec.notional_type,
+                    "contract_value": str(spec.contract_value),
+                    "contract_unit_currency": spec.contract_unit_currency,
+                    "tick_size": str(spec.tick_size),
+                    "maker_commission_rate": str(spec.maker_commission_rate),
+                    "taker_commission_rate": str(spec.taker_commission_rate),
+                    "position_size_limit": spec.position_size_limit,
+                    "quoting_asset": spec.quoting_asset,
+                    "underlying_asset": spec.underlying_asset,
+                    "settling_asset": spec.settling_asset,
+                }
+                for symbol, spec in sorted(snapshot.specs.items())
+            },
+            "missing_symbols": list(snapshot.missing_symbols),
+            "note": "Missing or unsupported product metadata blocks contract sizing and USD P&L for that market.",
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not retrieve or validate Delta product specifications.",
         )
 
 @app.post("/historical-data/repair-gaps")
