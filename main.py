@@ -13,6 +13,7 @@ from typing import Any
 
 import requests
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
 from historical_validation import validate_historical_database
@@ -31,6 +32,12 @@ app = FastAPI(
     title="CRT-TBS Market Data Validator",
     version="0.1.0",
     description="Read-only public market-data checks. No trading endpoints are implemented.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["Accept"],
 )
 
 
