@@ -52,8 +52,21 @@ class StrategyPipelineTests(unittest.TestCase):
         self.assertEqual(result[0].pending_order.created_at, 2700)
 
     def test_short_setup_automatically_selects_swing_low(self):
-        candles, context, tbs, model1, cisd = _fixture("short")
-        pivot = SimpleNamespace(price=98.5, kind="low", confirmed_at_index=1)
+        candles = [
+            Candle(0, 100, 101, 99, 100),
+            Candle(900, 99, 101, 98, 100),
+            Candle(1800, 98, 100, 97, 99),
+            Candle(2700, 99, 100, 98, 99),
+            Candle(3600, 99, 100, 97, 98),
+        ]
+        context = SimpleNamespace(is_qualified=True)
+        tbs = SimpleNamespace(side="short", candle_index=0, candle_time=0)
+        model1 = SimpleNamespace(
+            side="short", tbs_index=0, model1_index=1, displacement_index=4,
+            model1_candle=candles[1],
+        )
+        cisd = SimpleNamespace(cisd_index=4)
+        pivot = SimpleNamespace(price=97, kind="low", confirmed_at_index=3)
         with (
             patch.object(pipeline, "detect_tbs_events", return_value=(tbs,)),
             patch.object(pipeline, "select_confirmed_swing", return_value=pivot) as swing,
@@ -61,12 +74,14 @@ class StrategyPipelineTests(unittest.TestCase):
             patch.object(pipeline, "detect_cisd_after_model1", return_value=cisd),
         ):
             result = pipeline.build_setup_candidates(
-                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(2)]
+                "XRPUSD", context, candles, [pipeline.DisplacementCandidate(4)]
             )
 
-        swing.assert_called_once_with(candles, 2, "short")
-        detector.assert_called_once_with(candles, tbs, 2, 98.5)
+        swing.assert_called_once_with(candles, 4, "short")
+        detector.assert_called_once_with(candles, tbs, 4, 97)
         self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].pending_order.side, "short")
+        self.assertEqual(result[0].pending_order.created_at, 3600)
 
     def test_candidate_without_previously_confirmed_swing_is_skipped(self):
         candles, context, tbs, *_ = _fixture()
