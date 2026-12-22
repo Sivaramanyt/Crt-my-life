@@ -132,8 +132,19 @@ def run_portfolio_replay(
     are rejected. An unfilled order is evaluated on up to 12 subsequent bars;
     the 12th bar may fill, otherwise it expires. A filled position is managed
     on bars strictly after its fill bar. An unresolved open position blocks
-    every later candidate. No costs, contract sizing, or USD P&L are inferred.
+    every later candidate. With verified product specs, whole-contract sizing,
+    fees, GST, and adverse exit-only slippage are applied before daily gates.
     """
+    equity = Decimal(str(starting_equity_usd))
+    risk = Decimal(str(risk_fraction))
+    slip = Decimal(str(slippage_fraction))
+    if product_specs is not None:
+        if not equity.is_finite() or equity <= 0:
+            raise ValueError("starting_equity_usd must be finite and positive")
+        if not risk.is_finite() or not Decimal("0") < risk <= Decimal("1"):
+            raise ValueError("risk_fraction must be in (0, 1]")
+        if not slip.is_finite() or not Decimal("0") <= slip < Decimal("1"):
+            raise ValueError("slippage_fraction must be in [0, 1)")
     items = list(candidates)
     for item in items:
         _validate_input(item)
