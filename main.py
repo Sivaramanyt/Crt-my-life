@@ -376,6 +376,16 @@ def get_historical_portfolio_diagnostic() -> dict[str, Any]:
                 }
                 for label, scenario in (result.costed_scenarios or {}).items()
             },
+            "risk_slippage_sensitivity": {
+                label: {
+                    "trade_count": len(scenario.trades),
+                    "total_net_r": sum(trade.net_r or 0.0 for trade in scenario.trades),
+                    "total_net_pnl_usd": sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
+                    "total_fees_usd": sum(trade.fees_usd or 0.0 for trade in scenario.trades),
+                    "ending_equity_usd": 1000.0 + sum(trade.net_pnl_usd or 0.0 for trade in scenario.trades),
+                }
+                for label, scenario in (result.parameter_sensitivity or {}).items()
+            },
             "note": (
                 "The portfolio table is gross price-based R. Costed scenarios are shown only "
                 "when every market with a candidate has verified live Delta product metadata. "
