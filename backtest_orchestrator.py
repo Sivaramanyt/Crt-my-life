@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from backtest_portfolio_replay import (
     PortfolioReplayResult, PortfolioSetup, run_portfolio_replay,
-    run_portfolio_slippage_sensitivity, run_portfolio_parameter_sensitivity,
+    run_portfolio_parameter_sensitivity,
 )
 from delta_product_specs import DeltaProductSpec
 from backtest_replay import (
