@@ -54,6 +54,7 @@ def _validate_segment(candles: Sequence[Candle]) -> None:
 def detect_cisd_after_model1(
     candles: Sequence[Candle],
     model1_event: Model1Event,
+    segment_validated: bool = False,
 ) -> CISDEvent | None:
     """Return the first post-displacement closed candle confirming CISD.
 
@@ -65,7 +66,8 @@ def detect_cisd_after_model1(
     CISD; only later candles are examined. Returns None when no confirmation
     exists in the supplied closed-candle history.
     """
-    _validate_segment(candles)
+    if not segment_validated:
+        _validate_segment(candles)
     if model1_event.side not in ("long", "short"):
         raise ValueError("Model #1 side must be long or short")
     for name, index in (
