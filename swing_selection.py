@@ -11,10 +11,36 @@ from typing import Sequence
 from strategy_engine import Candle, Pivot, Side, confirmed_pivot
 
 
+def precompute_confirmed_swings(
+    candles: Sequence[Candle],
+) -> tuple[tuple[Pivot | None, Pivot | None], ...]:
+    """Precompute latest confirmed high/low available at every candle index.
+
+    At displacement index i, only pivots whose right-hand confirmation candle
+    closed strictly before i are included. The resulting cache is O(n) to build
+    and makes repeated candidate swing selection O(1).
+    """
+    latest_high: Pivot | None = None
+    latest_low: Pivot | None = None
+    cache: list[tuple[Pivot | None, Pivot | None]] = []
+    for displacement_index in range(len(candles)):
+        middle_index = displacement_index - 2
+        if middle_index >= 1:
+            pivot = confirmed_pivot(candles, middle_index)
+            if pivot is not None:
+                if pivot.kind == "high":
+                    latest_high = pivot
+                else:
+                    latest_low = pivot
+        cache.append((latest_high, latest_low))
+    return tuple(cache)
+
+
 def select_confirmed_swing(
     candles: Sequence[Candle],
     displacement_index: int,
     side: Side,
+    confirmed_swings: Sequence[tuple[Pivot | None, Pivot | None]] | None = None,
 ) -> Pivot | None:
     """Return the latest eligible swing high/low before displacement.
 
@@ -29,6 +55,12 @@ def select_confirmed_swing(
         raise ValueError("displacement_index must be an integer")
     if displacement_index < 0 or displacement_index >= len(candles):
         raise ValueError("displacement_index is outside the candle sequence")
+
+    if confirmed_swings is not None:
+        if len(confirmed_swings) != len(candles):
+            raise ValueError("confirmed swing cache must match candle segment length")
+        high_pivot, low_pivot = confirmed_swings[displacement_index]
+        return high_pivot if side == "long" else low_pivot
 
     required_kind = "high" if side == "long" else "low"
     for middle_index in range(displacement_index - 2, 0, -1):
