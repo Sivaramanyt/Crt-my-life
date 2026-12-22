@@ -54,7 +54,7 @@ class DeltaProductSpec:
     @property
     def usd_cost_model_supported(self) -> bool:
         """USD P&L is safe only when the product settles in USD."""
-        return self.settling_asset == "USD"
+        return self.settling_asset == "USD" and self.contract_unit_currency == self.underlying_asset
 
     @classmethod
     def from_product(cls, raw: Mapping[str, Any]) -> "DeltaProductSpec":
@@ -70,20 +70,22 @@ class DeltaProductSpec:
         if raw.get("state") != "live" or raw.get("trading_status") != "operational":
             raise ValueError("product must be live and operational")
 
-        def asset_symbol(key: str) -> str:
+        def asset_symbol(key: str, required: bool = True) -> str:
             asset = raw.get(key)
             if not isinstance(asset, Mapping) or not isinstance(asset.get("symbol"), str):
-                raise ValueError(f"{key}.symbol is required")
+                if required:
+                    raise ValueError(f"{key}.symbol is required")
+                return "UNKNOWN"
             return asset["symbol"]
 
         underlying = asset_symbol("underlying_asset")
         quoting = asset_symbol("quoting_asset")
-        settling = asset_symbol("settling_asset")
+        settling = asset_symbol("settling_asset", required=False)
         if underlying != symbol[:-3] or quoting != "USD":
             raise ValueError("product must be USD-quoted with a matching underlying")
         contract_unit = raw.get("contract_unit_currency")
-        if contract_unit != underlying:
-            raise ValueError("contract unit currency must match underlying asset")
+        if not isinstance(contract_unit, str) or not contract_unit:
+            contract_unit = "UNKNOWN"
 
         product_id = raw.get("id")
         if isinstance(product_id, bool) or not isinstance(product_id, int) or product_id <= 0:
