@@ -57,7 +57,7 @@ class StrategyPipelineTests(unittest.TestCase):
             Candle(900, 99, 101, 98, 100),
             Candle(1800, 98, 100, 97, 99),
             Candle(2700, 99, 100, 98, 99),
-            Candle(3600, 99, 100, 97, 98),
+            Candle(3600, 99, 100, 97, 97.5),
         ]
         context = SimpleNamespace(is_qualified=True)
         tbs = SimpleNamespace(side="short", candle_index=0, candle_time=0)
