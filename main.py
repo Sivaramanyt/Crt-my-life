@@ -10,6 +10,7 @@ import secrets
 import time
 from dataclasses import asdict
 from typing import Any
+from threading import Lock, Thread
 
 import requests
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
@@ -24,6 +25,80 @@ from delta_product_specs import fetch_delta_product_snapshot
 from backtest_database import run_mongodb_portfolio_diagnostic
 from backtest_reporting import summarize_costed_portfolio_trades
 from signal_monitor import scan_forward_signals
+
+# Keep the public request path fast: scans run off-thread and the latest result
+# is served from memory. A cold instance returns a clear "scanning" response.
+_FORWARD_CACHE_TTL_SECONDS = 60
+_forward_cache_lock = Lock()
+_forward_cache: dict[str, Any] | None = None
+_forward_cache_updated_at: float | None = None
+_forward_scan_running = False
+_forward_scan_last_error: str | None = None
+
+
+def _refresh_forward_cache() -> None:
+    global _forward_cache, _forward_cache_updated_at
+    global _forward_scan_running, _forward_scan_last_error
+    try:
+        result = scan_forward_signals()
+        with _forward_cache_lock:
+            _forward_cache = result
+            _forward_cache_updated_at = time.time()
+            _forward_scan_last_error = None
+    except Exception as exc:
+        with _forward_cache_lock:
+            _forward_scan_last_error = f"{type(exc).__name__}: {str(exc)[:240]}"
+    finally:
+        with _forward_cache_lock:
+            _forward_scan_running = False
+
+
+def _start_forward_refresh_if_needed() -> None:
+    global _forward_scan_running
+    with _forward_cache_lock:
+        if _forward_scan_running:
+            return
+        _forward_scan_running = True
+    Thread(target=_refresh_forward_cache, name="crt-forward-scan", daemon=True).start()
+
+
+def get_cached_forward_signals() -> dict[str, Any]:
+    now = time.time()
+    with _forward_cache_lock:
+        cached = _forward_cache
+        updated_at = _forward_cache_updated_at
+        running = _forward_scan_running
+        last_error = _forward_scan_last_error
+
+    age = max(0, int(now - updated_at)) if updated_at is not None else None
+    if cached is None or age is None or age >= _FORWARD_CACHE_TTL_SECONDS:
+        _start_forward_refresh_if_needed()
+
+    if cached is None:
+        return {
+            "status": "scanning",
+            "checked_at_unix": int(now),
+            "mode": "read-only-forward-signal-monitor",
+            "trading_enabled": False,
+            "live_order_placement_enabled": False,
+            "historical_performance_claim_allowed": False,
+            "markets": ["XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD"],
+            "excluded_markets": ["XAUTUSD"],
+            "signal_count": 0,
+            "signals": [],
+            "market_summaries": [],
+            "market_errors": [],
+            "scan_in_progress": True,
+            "cache_age_seconds": None,
+            "scan_error": last_error,
+            "note": "The first forward scan is running in the background. Refresh shortly for results; no orders are placed.",
+        }
+
+    response = dict(cached)
+    response["scan_in_progress"] = running or (age is not None and age >= _FORWARD_CACHE_TTL_SECONDS)
+    response["cache_age_seconds"] = age
+    response["scan_error"] = last_error
+    return response
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -320,14 +395,8 @@ def investigate_stored_historical_gaps() -> dict[str, Any]:
 
 @app.get("/signals/forward")
 def get_forward_signals() -> dict[str, Any]:
-    """Scan recent closed market candles for read-only upcoming CRT-TBS setups."""
-    try:
-        return scan_forward_signals()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Forward signal scan failed. Check the public market-data connection and server logs.",
-        )
+    """Return cached read-only signals immediately and refresh in the background."""
+    return get_cached_forward_signals()
 
 
 @app.get("/backtest/xrpusd/readiness")
