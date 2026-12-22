@@ -6,6 +6,7 @@ never reads credentials, writes to MongoDB, or creates exchange orders.
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Sequence
 
 import requests
@@ -155,62 +156,60 @@ def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str
     }
 
 
+def _scan_symbol(symbol: str, checked_at: int) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str] | None]:
+    """Fetch and analyze one approved market; isolated for bounded parallel execution."""
+    try:
+        four_hour, four_raw, four_warnings = _fetch_closed_candles(symbol, "4h", checked_at)
+        fifteen, fifteen_raw, fifteen_warnings = _fetch_closed_candles(symbol, "15m", checked_at)
+        four_segments = split_contiguous_segments(four_hour, TIMEFRAMES["4h"])
+        fifteen_segments = split_contiguous_segments(fifteen, TIMEFRAMES["15m"])
+        setups = build_multi_timeframe_setups(symbol, four_segments, fifteen_segments)
+        recent_cutoff = checked_at - LOOKBACK_SECONDS["15m"]
+        recent = [item for item in setups if item.setup.pending_order.created_at >= recent_cutoff]
+        signals = [
+            _serialize_setup(item, fifteen_segments[item.fifteen_minute_segment_index], checked_at)
+            for item in recent
+        ]
+        latest_15m = fifteen[-1] if fifteen else None
+        summary = {
+            "symbol": symbol,
+            "four_hour_closed_candles": len(four_hour),
+            "four_hour_segments": len(four_segments),
+            "fifteen_minute_closed_candles": len(fifteen),
+            "fifteen_minute_segments": len(fifteen_segments),
+            "latest_closed_15m_time": latest_15m.time if latest_15m else None,
+            "latest_closed_15m_age_seconds": (
+                max(0, checked_at - (latest_15m.time + TIMEFRAMES["15m"])) if latest_15m else None
+            ),
+            "detected_recent_setup_count": len(recent),
+            "warnings": four_warnings + fifteen_warnings,
+            "raw_rows": {"4h": four_raw, "15m": fifteen_raw},
+        }
+        return signals, summary, None
+    except Exception as exc:
+        error = {"symbol": symbol, "error": f"{type(exc).__name__}: {str(exc)[:240]}"}
+        return [], {"symbol": symbol, "status": "scan_error", "detected_recent_setup_count": 0}, error
+
+
 def scan_forward_signals(now: int | None = None) -> dict[str, Any]:
-    """Scan approved markets for recent CISD-confirmed Model #1 limit setups."""
+    """Scan approved markets concurrently; preserve deterministic output ordering."""
     checked_at = int(time.time()) if now is None else int(now)
     results: list[dict[str, Any]] = []
     market_errors: list[dict[str, str]] = []
     market_summaries: list[dict[str, Any]] = []
 
-    for symbol in SYMBOLS:
-        try:
-            four_hour, four_raw, four_warnings = _fetch_closed_candles(
-                symbol, "4h", checked_at
-            )
-            fifteen, fifteen_raw, fifteen_warnings = _fetch_closed_candles(
-                symbol, "15m", checked_at
-            )
-            four_segments = split_contiguous_segments(four_hour, TIMEFRAMES["4h"])
-            fifteen_segments = split_contiguous_segments(fifteen, TIMEFRAMES["15m"])
-            setups = build_multi_timeframe_setups(
-                symbol, four_segments, fifteen_segments
-            )
+    # One bounded worker per approved market avoids serially waiting on ten
+    # exchange requests while keeping concurrency predictable.
+    with ThreadPoolExecutor(max_workers=min(5, len(SYMBOLS))) as executor:
+        market_results = list(executor.map(
+            lambda symbol: _scan_symbol(symbol, checked_at), SYMBOLS
+        ))
 
-            recent_cutoff = checked_at - LOOKBACK_SECONDS["15m"]
-            recent = [
-                item for item in setups
-                if item.setup.pending_order.created_at >= recent_cutoff
-            ]
-            for item in recent:
-                source_segment = fifteen_segments[item.fifteen_minute_segment_index]
-                results.append(_serialize_setup(item, source_segment, checked_at))
-
-            latest_15m = fifteen[-1] if fifteen else None
-            market_summaries.append({
-                "symbol": symbol,
-                "four_hour_closed_candles": len(four_hour),
-                "four_hour_segments": len(four_segments),
-                "fifteen_minute_closed_candles": len(fifteen),
-                "fifteen_minute_segments": len(fifteen_segments),
-                "latest_closed_15m_time": latest_15m.time if latest_15m else None,
-                "latest_closed_15m_age_seconds": (
-                    max(0, checked_at - (latest_15m.time + TIMEFRAMES["15m"]))
-                    if latest_15m else None
-                ),
-                "detected_recent_setup_count": len(recent),
-                "warnings": four_warnings + fifteen_warnings,
-                "raw_rows": {"4h": four_raw, "15m": fifteen_raw},
-            })
-        except Exception as exc:
-            market_errors.append({
-                "symbol": symbol,
-                "error": f"{type(exc).__name__}: {str(exc)[:240]}",
-            })
-            market_summaries.append({
-                "symbol": symbol,
-                "status": "scan_error",
-                "detected_recent_setup_count": 0,
-            })
+    for signals, summary, error in market_results:
+        results.extend(signals)
+        market_summaries.append(summary)
+        if error is not None:
+            market_errors.append(error)
 
     results.sort(key=lambda item: item["created_at"], reverse=True)
     results = results[:MAX_SIGNALS]
