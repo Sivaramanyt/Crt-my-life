@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1220" />
+    <meta name="description" content="Read-only CRT-TBS research and backtest dashboard." />
+    <title>CRT-TBS | Research Dashboard</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="#"><span class="brand-mark">C</span><span>CRT<span class="brand-dash">-</span>TBS <small>RESEARCH</small></span></a>
+        <div class="top-actions"><span id="service-status" class="status-pill pending"><i></i> Connecting</span><button id="refresh" class="refresh-button">↻ Refresh</button></div>
+      </header>
+      <main class="container">
+        <section class="intro">
+          <div><p class="eyebrow">STRATEGY MONITOR / READ-ONLY</p><h1>Research dashboard</h1><p class="subhead">Historical data quality, setup detection and simulated portfolio activity.</p></div>
+          <div class="mode-card"><span class="mode-icon">◉</span><div><strong>Live trading disabled</strong><small>Research and simulation only</small></div></div>
+        </section>
+        <section class="metrics" aria-label="Overview metrics">
+          <article class="metric-card"><span>Markets monitored</span><strong id="markets-count">5</strong><small>Approved trading candidates</small></article>
+          <article class="metric-card"><span>12-month data status</span><strong id="history-status">Checking</strong><small id="history-caption">Waiting for backend</small></article>
+          <article class="metric-card"><span>Detected setups</span><strong id="setup-count">—</strong><small>Across available contiguous segments</small></article>
+          <article class="metric-card"><span>Simulated trades</span><strong id="trade-count">—</strong><small>Price-based replay, before costs</small></article>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">MARKET COVERAGE</p><h2>Historical data integrity</h2></div><span id="coverage-status" class="subtle-tag">Loading</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Market</th><th>4H candles</th><th>4H gaps</th><th>15M candles</th><th>15M gaps</th><th>Setups</th></tr></thead><tbody id="market-rows"><tr><td colspan="6" class="empty">Loading market diagnostics…</td></tr></tbody></table></div>
+        </section>
+        <section class="two-column">
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">EXECUTION METADATA</p><h2>Delta product specs</h2></div><span id="spec-status" class="subtle-tag">Loading</span></div>
+            <div id="spec-grid" class="spec-grid"><p class="empty">Fetching read-only product metadata…</p></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">REPLAY ENGINE</p><h2>Portfolio controls</h2></div></div>
+            <ul class="control-list">
+              <li><span class="check">✓</span><div><strong>One global position</strong><small>Pending orders and open trades block new entries.</small></div></li>
+              <li><span class="check">✓</span><div><strong>Gap-safe replay</strong><small>Strategy state resets at every missing-candle boundary.</small></div></li>
+              <li><span class="check">✓</span><div><strong>Closed candles only</strong><small>No lookahead or synthetic candle generation.</small></div></li>
+              <li><span class="check">✓</span><div><strong>Gold excluded</strong><small>XAUTUSD is not a trading or backtest candidate.</small></div></li>
+            </ul>
+          </section>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">SIMULATED EXECUTIONS</p><h2>Trade replay</h2></div><span class="subtle-tag">Gross R · before fees and slippage</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Market</th><th>Side</th><th>Created</th><th>Filled</th><th>Closed</th><th>Entry</th><th>Exit result</th><th>Gross R</th></tr></thead><tbody id="trade-rows"><tr><td colspan="8" class="empty">Waiting for portfolio diagnostic…</td></tr></tbody></table></div>
+        </section>
+        <section id="notice" class="notice"><strong>Important:</strong> This dashboard is read-only. If historical data has gaps, results are partial diagnostics—not a complete 12-month backtest. Fee-adjusted USD P&L is not shown until verified product metadata is connected to every simulated trade.</section>
+        <footer><span>CRT-TBS Research · No live orders</span><span id="last-updated">Last checked —</span></footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
