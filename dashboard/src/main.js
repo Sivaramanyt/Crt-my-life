@@ -51,6 +51,19 @@ function renderSignals(data) {
   $("signal-scan-status").className = errors ? "subtle-tag warning-text" : "subtle-tag";
   $("setup-count").textContent = data ? fmt(data.signal_count || 0) : "—";
 }
+let forwardRefreshRunning = false;
+async function refreshForwardSignals() {
+  if (forwardRefreshRunning) return;
+  forwardRefreshRunning = true;
+  try {
+    renderSignals(await get("/signals/forward"));
+  } catch {
+    renderSignals(null);
+    $("signal-rows").innerHTML = '<tr><td colspan="8" class="empty">Forward signal scan unavailable. The next scheduled check will retry.</td></tr>';
+  } finally {
+    forwardRefreshRunning = false;
+  }
+}
 function renderMarkets(items = []) {
   $("market-rows").innerHTML = items.length ? items.map((item) => {
     const four = item.four_hour || {};
@@ -178,4 +191,4 @@ async function refresh() {
 }
 $("refresh").addEventListener("click", refresh);
 refresh();
-setInterval(refresh, 60_000);
+setInterval(refreshForwardSignals, 60_000);
