@@ -42,6 +42,11 @@ This repository currently contains:
 - `STRATEGY_RULES.md` records the approved strategy rules and implementation details that still need decisions.
 - GitHub Actions workflow: `.github/workflows/strategy-tests.yml`.
 
+## Offline backtest components
+- `backtest_replay.py`, `backtest_state_replay.py`, and `gap_safe_strategy_replay.py` validate and replay each contiguous candle segment independently; missing candles are never synthesized.
+- `backtest_reporting.py` summarizes externally supplied realized net-R trades, including win rate, profit factor, drawdown, losing streak, per-market results, equity curve, and 0.5% / 1% / 2% risk sensitivity.
+- The reporting layer does not invent Delta contract quantity, fees, slippage, or USD P&L. Those require verified product metadata and an execution model before net-R results can be called fee-adjusted.
+
 ## Important limitations
 - Historical download is resumable and must be started explicitly; verify its completion and candle coverage before backtesting.
 - OB mitigation zone bounds and conservative limit-order fill assumptions still need to be finalized.
