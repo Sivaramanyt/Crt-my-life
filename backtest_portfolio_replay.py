@@ -8,8 +8,9 @@ price-based R before fees/slippage; those costs require verified product data.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from math import isfinite
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from backtest_simulator import Candle as SimCandle, PendingLimitOrder, limit_order_filled
 from backtest_trade import FilledTradeLevels, build_filled_trade_levels
@@ -18,7 +19,10 @@ from backtest_trade_management import (
     process_trade_candle,
 )
 from daily_trade_gate import DailyGlobalTradeGate
-from strategy_engine import Candle as StrategyCandle, SYMBOLS
+from strategy_engine import Candle as StrategyCandle, SYMBOLS, stop_loss_price
+from delta_product_specs import (
+    DeltaProductSpec, ExitFill, calculate_net_trade_result, size_linear_contracts,
+)
 from strategy_pipeline import PipelineSetup
 
 INTERVAL_SECONDS = 900
@@ -48,6 +52,12 @@ class SimulatedTrade:
     exit_events: tuple[ExitEvent, ...]
     gross_r: float
     outcome: str
+    contracts: int | None = None
+    net_r: float | None = None
+    net_pnl_usd: float | None = None
+    fees_usd: float | None = None
+    risk_budget_usd: float | None = None
+    slippage_fraction: float | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +120,10 @@ def _realized_r(levels: FilledTradeLevels, events: Sequence[ExitEvent]) -> float
 
 def run_portfolio_replay(
     candidates: Sequence[PortfolioSetup],
+    product_specs: Mapping[str, DeltaProductSpec] | None = None,
+    starting_equity_usd: Decimal | str | float = Decimal("1000"),
+    risk_fraction: Decimal | str | float = Decimal("0.01"),
+    slippage_fraction: Decimal | str | float = Decimal("0"),
 ) -> PortfolioReplayResult:
     """Replay setup candidates in CISD-time order with deterministic tie breaks.
 
@@ -146,6 +160,31 @@ def run_portfolio_replay(
                 "reason": "global_pending_or_open_slot_busy",
             })
             continue
+        spec = None
+        sizing = None
+        if product_specs is not None:
+            spec = product_specs.get(setup.symbol)
+            if spec is None:
+                rejected.append({
+                    "symbol": setup.symbol, "created_at": created_at,
+                    "reason": "missing_verified_product_spec",
+                })
+                continue
+            model1 = setup.model1_event.model1_candle
+            estimated_stop = stop_loss_price(
+                order.side, order.limit_price, model1.high, model1.low
+            )
+            sizing = size_linear_contracts(
+                spec, equity, risk, Decimal(str(order.limit_price)),
+                Decimal(str(estimated_stop)),
+            )
+            if sizing.contracts <= 0:
+                rejected.append({
+                    "symbol": setup.symbol, "created_at": created_at,
+                    "reason": "risk_budget_below_minimum_contract",
+                })
+                continue
+
         if not gate.reserve_pending(created_at):
             rejected.append({
                 "symbol": setup.symbol, "created_at": created_at,
@@ -206,14 +245,40 @@ def run_portfolio_replay(
             break
 
         gross_r = _realized_r(levels, all_events)
-        outcome = "win" if gross_r > 0 else ("breakeven" if gross_r == 0 else "stop")
+        net_r = net_pnl = fees = None
+        contracts = risk_budget = None
+        if spec is not None and sizing is not None:
+            cost = calculate_net_trade_result(
+                spec, order.side, sizing.contracts,
+                Decimal(str(levels.entry_price)), Decimal(str(levels.stop_price)),
+                tuple(ExitFill(
+                    price=Decimal(str(event.price)),
+                    position_fraction=Decimal(str(event.position_fraction)),
+                    role="taker",
+                ) for event in all_events),
+                slip,
+                entry_role="taker",
+            )
+            net_r = float(cost.net_r)
+            net_pnl = float(cost.net_pnl_usd)
+            fees = float(cost.fees_including_gst_usd)
+            contracts = sizing.contracts
+            risk_budget = float(sizing.risk_budget_usd)
+            outcome_r = net_r
+            equity = max(Decimal("0"), equity * (Decimal("1") + risk * cost.net_r))
+        else:
+            outcome_r = gross_r
+        outcome = "win" if outcome_r > 0 else ("breakeven" if outcome_r == 0 else "stop")
         gate.close_trade(outcome)
         trades.append(SimulatedTrade(
             symbol=setup.symbol, side=order.side, created_at=created_at,
             filled_at=levels.filled_at, closed_at=close_time,
             entry_price=levels.entry_price, stop_price=levels.stop_price,
             target_price=levels.target_price, exit_events=tuple(all_events),
-            gross_r=gross_r, outcome=outcome,
+            gross_r=gross_r, outcome=outcome, contracts=contracts,
+            net_r=net_r, net_pnl_usd=net_pnl, fees_usd=fees,
+            risk_budget_usd=risk_budget,
+            slippage_fraction=float(slip) if spec is not None else None,
         ))
         busy_until = close_time
 
@@ -221,4 +286,5 @@ def run_portfolio_replay(
         trades=tuple(trades), rejected_setups=tuple(rejected),
         expired_orders=expired, unfilled_orders=unfilled,
         open_trade=unresolved,
+        mode=("offline-costed-net-R" if product_specs is not None else "offline-price-based-R-before-fees-and-slippage"),
     )
