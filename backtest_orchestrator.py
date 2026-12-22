@@ -8,8 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
+from decimal import Decimal
 
-from backtest_portfolio_replay import PortfolioReplayResult, PortfolioSetup, run_portfolio_replay
+from backtest_portfolio_replay import (
+    PortfolioReplayResult, PortfolioSetup, run_portfolio_replay,
+    run_portfolio_slippage_sensitivity,
+)
+from delta_product_specs import DeltaProductSpec
 from backtest_replay import (
     GapSafeReplay, ReplayCandle, build_gap_safe_replay,
     replay_candles_from_documents,
@@ -42,6 +47,8 @@ class HistoricalPortfolioReplay:
     diagnostics: tuple[MarketReplayDiagnostics, ...]
     portfolio: PortfolioReplayResult
     full_history_complete: bool
+    costed_scenarios: dict[str, PortfolioReplayResult] | None = None
+    missing_product_specs: tuple[str, ...] = ()
     mode: str = "partial-history-diagnostic-offline"
     trading_enabled: bool = False
 
@@ -67,6 +74,7 @@ def _build_replay(
 
 def run_historical_portfolio_replay(
     markets: Sequence[MarketReplayInput],
+    product_specs: Mapping[str, DeltaProductSpec] | None = None,
 ) -> HistoricalPortfolioReplay:
     """Run gap-safe setup discovery and chronological portfolio replay.
 
@@ -129,8 +137,21 @@ def run_historical_portfolio_replay(
         all_complete = all_complete and complete
 
     portfolio = run_portfolio_replay(portfolio_candidates)
+    missing_specs = tuple(
+        market.symbol for market in markets
+        if product_specs is None or market.symbol not in product_specs
+    )
+    costed = None
+    if product_specs is not None and not missing_specs:
+        costed = run_portfolio_slippage_sensitivity(
+            portfolio_candidates, product_specs,
+            starting_equity_usd=Decimal("1000"),
+            risk_fraction=Decimal("0.01"),
+        )
     return HistoricalPortfolioReplay(
         diagnostics=tuple(diagnostics),
         portfolio=portfolio,
         full_history_complete=all_complete,
+        costed_scenarios=costed,
+        missing_product_specs=missing_specs,
     )
