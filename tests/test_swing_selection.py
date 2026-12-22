@@ -28,7 +28,7 @@ class SwingSelectionTests(unittest.TestCase):
             Candle(1, 10, 11, 5, 9),
             Candle(2, 9, 12, 8, 10),
             Candle(3, 10, 11, 7, 9),
-            Candle(4, 9, 13, 4, 8),
+            Candle(4, 9, 10, 4, 8),
             Candle(5, 8, 10, 7, 9),
             Candle(6, 9, 11, 8, 10),
         ]
