@@ -61,6 +61,7 @@ def detect_model1_for_displacement(
     tbs_event: TBSEvent,
     displacement_index: int,
     confirmed_swing_level: float,
+    segment_validated: bool = False,
 ) -> Model1Event | None:
     """Return the last opposite-colour candle before a valid displacement.
 
@@ -70,7 +71,8 @@ def detect_model1_for_displacement(
     preceding bodies and close beyond the caller-supplied confirmed swing.
     Returns None for a non-displacement or invalid Model #1 spacing.
     """
-    _validate_segment(candles)
+    if not segment_validated:
+        _validate_segment(candles)
     if not isinstance(tbs_event.side, str) or tbs_event.side not in ("long", "short"):
         raise ValueError("TBS side must be long or short")
     if isinstance(tbs_event.candle_index, bool) or not isinstance(tbs_event.candle_index, int):
