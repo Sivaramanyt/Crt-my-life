@@ -17,7 +17,7 @@ class BacktestReportingTests(unittest.TestCase):
         self.assertEqual(report["wins"], 1)
         self.assertEqual(report["losses"], 3)
         self.assertEqual(report["breakevens"], 1)
-        self.assertEqual(report["longest_losing_streak"], 3)
+        self.assertEqual(report["longest_losing_streak"], 2)  # breakeven breaks a losing streak
         self.assertAlmostEqual(report["total_r"], 0.5)
         self.assertEqual(report["equity_curve"][0]["equity"], 1000.0)
         self.assertGreater(report["ending_equity"], 1000.0)
