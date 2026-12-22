@@ -170,7 +170,6 @@ async function refresh() {
     $("market-rows").innerHTML = '<tr><td colspan="6" class="empty">Portfolio diagnostic endpoint is not deployed or the database is unavailable.</td></tr>';
     $("trade-rows").innerHTML = '<tr><td colspan="8" class="empty">No trade data available.</td></tr>';
     renderCosted(null);
-    $("setup-count").textContent = "—";
     $("trade-count").textContent = "—";
   }
   $("last-updated").textContent = `Last checked ${new Date().toLocaleTimeString()}`;
