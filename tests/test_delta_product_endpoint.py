@@ -16,7 +16,7 @@ class DeltaProductEndpointTests(unittest.TestCase):
             maker_commission_rate=Decimal("0.0002"),
             taker_commission_rate=Decimal("0.0005"),
             position_size_limit=10000, quoting_asset="USD",
-            underlying_asset="XRP", settling_asset="USD",
+            underlying_asset="XRP", settling_asset="USD", usd_cost_model_supported=True,
         )
         fetch.return_value = SimpleNamespace(
             retrieved_at_utc="2026-12-22T00:00:00+00:00",
