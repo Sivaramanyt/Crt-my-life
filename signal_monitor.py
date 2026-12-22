@@ -116,6 +116,20 @@ def _signal_status(
     return "limit_entry_waiting", None, len(observed)
 
 
+def _paper_exit(
+    side: str, stop: float, target: float, candles: Sequence[Candle]
+) -> tuple[str, int | None, float | None]:
+    """Resolve a paper position from closed OHLC candles; stop wins ambiguous bars."""
+    for candle in candles:
+        stop_hit = candle.low <= stop if side == "long" else candle.high >= stop
+        target_hit = candle.high >= target if side == "long" else candle.low <= target
+        if stop_hit:
+            return "paper_stop_loss_hit", candle.time, stop
+        if target_hit:
+            return "paper_target_hit", candle.time, target
+    return "paper_position_open", None, None
+
+
 def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str, Any]:
     setup = item.setup
     order = setup.pending_order
@@ -124,6 +138,17 @@ def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str
     target = target_price(order.limit_price, stop, order.side)
     later = [candle for candle in segment if candle.time > order.created_at]
     status, fill_time, age = _signal_status(order, later)
+    exit_time = None
+    exit_price = None
+    if fill_time is not None:
+        fill_index = next(
+            (index for index, candle in enumerate(later) if candle.time == fill_time),
+            None,
+        )
+        if fill_index is not None:
+            status, exit_time, exit_price = _paper_exit(
+                order.side, stop, target, later[fill_index:]
+            )
     latest = segment[-1] if segment else None
     latest_closed_age = (
         max(0, now - (latest.time + TIMEFRAMES["15m"])) if latest else None
@@ -131,7 +156,13 @@ def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str
     if latest_closed_age is not None and latest_closed_age > 30 * 60 and status == "limit_entry_waiting":
         status = "stale_market_data"
 
+    signal_id = ":".join(str(value) for value in (
+        setup.symbol, order.side, setup.crt_context.crt_time,
+        setup.tbs_event.candle_time, model1.time, setup.cisd_event.cisd_time,
+        format(order.limit_price, ".12g"),
+    ))
     return {
+        "signal_id": signal_id,
         "symbol": setup.symbol,
         "side": order.side,
         "status": status,
@@ -147,6 +178,13 @@ def _serialize_setup(item: Any, segment: Sequence[Candle], now: int) -> dict[str
         "target_3r": target,
         "created_at": order.created_at,
         "paper_fill_time": fill_time,
+        "paper_exit_time": exit_time,
+        "paper_exit_price": exit_price,
+        "paper_result_r": (
+            ((exit_price - order.limit_price) / abs(order.limit_price - stop))
+            * (1 if order.side == "long" else -1)
+            if exit_price is not None else None
+        ),
         "pending_candles_observed": age,
         "latest_closed_15m_time": latest.time if latest else None,
         "latest_close": latest.close if latest else None,
@@ -211,6 +249,11 @@ def scan_forward_signals(now: int | None = None) -> dict[str, Any]:
         if error is not None:
             market_errors.append(error)
 
+    # Exact setup identities remain stable across refreshes and are emitted once.
+    unique_results: dict[str, dict[str, Any]] = {}
+    for item in results:
+        unique_results.setdefault(item["signal_id"], item)
+    results = list(unique_results.values())
     results.sort(key=lambda item: item["created_at"], reverse=True)
     results = results[:MAX_SIGNALS]
     return {
