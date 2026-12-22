@@ -229,10 +229,7 @@ def summarize_costed_portfolio_trades(
             "fees_usd": sum(float(t.fees_usd) for t in symbol_trades),
         }
 
-    profit_factor = (
-        gross_profit / gross_loss if gross_loss > 0
-        else (None if gross_profit == 0 else float("inf"))
-    )
+    profit_factor = gross_profit / gross_loss if gross_loss > 0 else None
     return {
         "trade_count": count,
         "wins": wins,
@@ -244,6 +241,7 @@ def summarize_costed_portfolio_trades(
         "gross_profit_usd": gross_profit,
         "gross_loss_usd": gross_loss,
         "profit_factor": profit_factor,
+        "profit_factor_unbounded": gross_loss == 0 and gross_profit > 0,
         "total_net_pnl_usd": sum(float(t.net_pnl_usd) for t in ordered),
         "total_fees_usd": total_fees,
         "longest_losing_streak": longest,
