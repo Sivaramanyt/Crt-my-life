@@ -47,9 +47,10 @@ class PortfolioReplayTests(unittest.TestCase):
         self.assertFalse(result.trading_enabled)
 
     def test_order_creation_candle_cannot_fill_and_expiry_is_12_bars(self):
-        bars = [
+        model1 = _candidate().setup.model1_event.model1_candle
+        bars = [model1] + [
             Candle(i * 900, 100, 101, 100, 100)
-            for i in range(15)
+            for i in range(1, 15)
         ]
         # The order is created at bar 2; all 12 subsequent bars only touch 100.
         item = _candidate(candles=bars)
