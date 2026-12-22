@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import unittest
+from types import SimpleNamespace
+
+from backtest_portfolio_replay import PortfolioSetup, run_portfolio_replay
+from backtest_simulator import PendingLimitOrder
+from strategy_engine import Candle
+
+
+def _candidate(symbol="XRPUSD", created_at=1800, side="long", source_order=0,
+               candles=None, midpoint=101.0):
+    model1 = (
+        Candle(0, 100, 101, 98, 99)
+        if side == "long"
+        else Candle(0, 100, 102, 99, 101)
+    )
+    order = PendingLimitOrder(side, 100, created_at)
+    model1_event = SimpleNamespace(side=side, model1_candle=model1)
+    cisd_event = SimpleNamespace(cisd_time=created_at)
+    setup = SimpleNamespace(
+        symbol=symbol, pending_order=order,
+        model1_event=model1_event, cisd_event=cisd_event,
+    )
+    if candles is None:
+        candles = [
+            model1,
+            Candle(900, 99, 100, 98, 99),
+            Candle(1800, 100, 101, 99, 100),
+            Candle(2700, 100, 102, 99.5, 101.5),  # strict long fill
+            Candle(3600, 101.5, 102, 101, 101.5), # midpoint
+            Candle(4500, 101, 101.5, 99.5, 100),  # breakeven stop
+        ]
+    return PortfolioSetup(setup, candles, midpoint, source_order)
+
+
+class PortfolioReplayTests(unittest.TestCase):
+    def test_fills_then_takes_midpoint_and_breakeven(self):
+        result = run_portfolio_replay([_candidate()])
+        self.assertEqual(len(result.trades), 1)
+        trade = result.trades[0]
+        self.assertEqual(trade.filled_at, 2700)
+        self.assertEqual([event.reason for event in trade.exit_events],
+                         ["crt_midpoint", "breakeven_stop"])
+        self.assertEqual(trade.outcome, "win")
+        self.assertIsNone(result.open_trade)
+        self.assertFalse(result.trading_enabled)
+
+    def test_order_creation_candle_cannot_fill_and_expiry_is_12_bars(self):
+        bars = [
+            Candle(i * 900, 100, 101, 99, 100)
+            for i in range(15)
+        ]
+        # The order is created at bar 2; all 12 subsequent bars only touch 100.
+        item = _candidate(candles=bars)
+        result = run_portfolio_replay([item])
+        self.assertEqual(result.trades, ())
+        self.assertEqual(result.expired_orders, 1)
+        self.assertEqual(result.unfilled_orders, 0)
+
+    def test_rejects_gap_in_candidate_segment(self):
+        item = _candidate(candles=[
+            Candle(0, 100, 101, 98, 99),
+            Candle(900, 99, 100, 98, 99),
+            Candle(1800, 100, 101, 99, 100),
+            Candle(3600, 100, 102, 99, 101),
+        ])
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            run_portfolio_replay([item])
+
+    def test_candidate_while_first_position_is_open_is_rejected(self):
+        first = _candidate(source_order=0)
+        second = _candidate(symbol="SUIUSD", created_at=3600, source_order=1)
+        result = run_portfolio_replay([first, second])
+        self.assertEqual(len(result.trades), 1)
+        self.assertEqual(len(result.rejected_setups), 1)
+        self.assertEqual(
+            result.rejected_setups[0]["reason"],
+            "global_pending_or_open_slot_busy",
+        )
+
+    def test_xaut_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "approved"):
+            run_portfolio_replay([_candidate(symbol="XAUTUSD")])
+
+
+if __name__ == "__main__":
+    unittest.main()
