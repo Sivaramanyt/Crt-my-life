@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from backtest_portfolio_replay import (
     PortfolioReplayResult, PortfolioSetup, run_portfolio_replay,
-    run_portfolio_slippage_sensitivity,
+    run_portfolio_slippage_sensitivity, run_portfolio_parameter_sensitivity,
 )
 from delta_product_specs import DeltaProductSpec
 from backtest_replay import (
@@ -48,6 +48,7 @@ class HistoricalPortfolioReplay:
     portfolio: PortfolioReplayResult
     full_history_complete: bool
     costed_scenarios: dict[str, PortfolioReplayResult] | None = None
+    parameter_sensitivity: dict[str, PortfolioReplayResult] | None = None
     missing_product_specs: tuple[str, ...] = ()
     product_snapshot_at_utc: str | None = None
     product_source_url: str | None = None
@@ -148,17 +149,22 @@ def run_historical_portfolio_replay(
         if product_specs is None or market.symbol not in product_specs
     )
     costed = None
+    parameter_sensitivity = None
     if product_specs is not None and not missing_specs:
-        costed = run_portfolio_slippage_sensitivity(
+        parameter_sensitivity = run_portfolio_parameter_sensitivity(
             portfolio_candidates, product_specs,
             starting_equity_usd=Decimal("1000"),
-            risk_fraction=Decimal("0.01"),
         )
+        costed = {
+            slip: parameter_sensitivity[f"{slip} / 1.0% risk"]
+            for slip in ("0.05%", "0.10%", "0.20%")
+        }
     return HistoricalPortfolioReplay(
         diagnostics=tuple(diagnostics),
         portfolio=portfolio,
         full_history_complete=all_complete,
         costed_scenarios=costed,
+        parameter_sensitivity=parameter_sensitivity,
         missing_product_specs=missing_specs,
         product_snapshot_at_utc=product_snapshot_at_utc,
         product_source_url=product_source_url,
