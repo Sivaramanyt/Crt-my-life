@@ -48,6 +48,34 @@ class SignalMonitorTests(unittest.TestCase):
             ("limit_entry_waiting", None, 4),
         )
 
+    def test_paper_position_exits_at_stop_loss(self):
+        candles = [Candle(1800, 100, 101, 98, 99)]
+        self.assertEqual(
+            signal_monitor._paper_exit("long", 99.0, 103.0, candles),
+            ("paper_stop_loss_hit", 1800, 99.0),
+        )
+
+    def test_paper_position_exits_at_target(self):
+        candles = [Candle(1800, 101, 104, 100, 103)]
+        self.assertEqual(
+            signal_monitor._paper_exit("long", 99.0, 103.0, candles),
+            ("paper_target_hit", 1800, 103.0),
+        )
+
+    def test_stop_loss_wins_when_stop_and_target_hit_in_same_candle(self):
+        candles = [Candle(1800, 101, 104, 98, 102)]
+        self.assertEqual(
+            signal_monitor._paper_exit("long", 99.0, 103.0, candles),
+            ("paper_stop_loss_hit", 1800, 99.0),
+        )
+
+    def test_paper_position_remains_open_when_no_exit_level_is_hit(self):
+        candles = [Candle(1800, 101, 102, 100, 101)]
+        self.assertEqual(
+            signal_monitor._paper_exit("short", 103.0, 97.0, candles),
+            ("paper_position_open", None, None),
+        )
+
     def test_fetch_ignores_unclosed_candles_and_invalid_rows(self):
         class Response:
             def raise_for_status(self):
