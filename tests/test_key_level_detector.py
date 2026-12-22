@@ -51,7 +51,7 @@ class AutomaticKeyLevelTests(unittest.TestCase):
             candle(7, 100.1, 100.3, 99.9, 100),
             candle(8, 100, 100.2, 99.8, 100.1),
             candle(9, 100.1, 100.3, 99.9, 100),
-            candle(10, 100, 105, 99.8, 100.5),
+            candle(10, 100, 105, 99.8, 100.2),
             candle(11, 100.5, 102, 99.9, 100.3),
             candle(12, 100.3, 111, 100, 110),
         ]
