@@ -17,7 +17,10 @@ Use the public Delta Exchange India Products API:
 - Only the currently approved non-gold symbols are accepted. Products must be
   live, operational, `perpetual_futures`, vanilla, USD quoted/settled, and
   have an underlying matching the symbol. Inverse/quanto/option/spot products
-  are rejected rather than approximated.
+  are rejected rather than approximated. The settlement asset is recorded
+  independently; a product that does not settle in USD remains visible in
+  metadata but is blocked from USD sizing/P&L until an explicit settlement FX
+  conversion model is verified.
 
 The code accepts a captured product response. It does not silently fetch or
 cache a live snapshot. A production backtest run must record the raw response,
@@ -37,7 +40,11 @@ because OHLC candles cannot establish maker execution. If one contract
 exceeds the risk budget, the result is zero contracts; the caller must reject
 the trade rather than round up.
 
-No leverage or margin assumption is used in risk sizing.
+No leverage or margin assumption is used in risk sizing. This sizing math is
+permitted only when the product settlement asset is USD. Delta India product
+pages can show an INR effective settlement/margin currency; for such a
+contract, USD P&L and USD risk conversion are blocked until a time-aligned
+USD/settlement FX conversion source and rule are explicitly verified.
 
 ## Fees and slippage
 
