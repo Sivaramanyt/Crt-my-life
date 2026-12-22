@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import secrets
 import time
+from dataclasses import asdict
 from typing import Any
 
 import requests
@@ -19,6 +20,7 @@ from historical_investigation import investigate_historical_gaps
 from backtest_engine import xrpusd_backtest_readiness
 from historical_gap_repair import repair_historical_gaps
 from delta_product_specs import fetch_delta_product_snapshot
+from backtest_database import run_mongodb_portfolio_diagnostic
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -316,6 +318,50 @@ def get_xrpusd_backtest_readiness() -> dict[str, Any]:
             detail="XRPUSD backtest readiness check failed. Check MongoDB connectivity and server logs.",
         )
 
+
+
+@app.get("/backtest/portfolio/diagnostic")
+def get_historical_portfolio_diagnostic() -> dict[str, Any]:
+    """Run an offline gap-safe portfolio diagnostic over stored approved markets."""
+    try:
+        result = run_mongodb_portfolio_diagnostic()
+        trades = [asdict(trade) for trade in result.portfolio.trades]
+        return {
+            "status": "complete_history" if result.full_history_complete else "partial_history_diagnostic",
+            "mode": result.mode,
+            "trading_enabled": False,
+            "full_history_complete": result.full_history_complete,
+            "markets": [
+                {
+                    "symbol": item.symbol,
+                    "four_hour": item.four_hour,
+                    "fifteen_minute": item.fifteen_minute,
+                    "detected_setup_count": item.detected_setup_count,
+                }
+                for item in result.diagnostics
+            ],
+            "portfolio": {
+                "trade_count": len(trades),
+                "trades": trades,
+                "rejected_setups": list(result.portfolio.rejected_setups),
+                "expired_orders": result.portfolio.expired_orders,
+                "unfilled_orders": result.portfolio.unfilled_orders,
+                "open_trade": result.portfolio.open_trade,
+                "total_gross_r": sum(trade["gross_r"] for trade in trades),
+                "costs_applied": False,
+            },
+            "note": (
+                "This is a diagnostic replay of stored contiguous segments. "
+                "Missing candles are not fabricated and setups never bridge gaps. "
+                "USD P&L, contract sizing, fees, and slippage are not applied here; "
+                "do not treat this as a complete 12-month performance result."
+            ),
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Historical portfolio diagnostic failed. Check MongoDB and stored candle integrity.",
+        )
 
 @app.get("/backtest/delta-products")
 def get_backtest_delta_product_specs() -> dict[str, Any]:
