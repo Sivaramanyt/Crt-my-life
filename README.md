@@ -52,14 +52,14 @@ This repository currently contains:
 ## Offline backtest components
 - `backtest_replay.py`, `backtest_state_replay.py`, `gap_safe_strategy_replay.py`, and `backtest_orchestrator.py` validate and replay each contiguous candle segment independently; missing candles are never synthesized.
 - `backtest_portfolio_replay.py` simulates pending fills, trade exits, midpoint partials, breakeven, 3R targets, and daily/global trade gates in chronological order. When supplied with verified product metadata, it sizes whole contracts, applies taker-default round-trip fees plus GST and adverse exit slippage, and updates daily gates using net outcomes.
-- `delta_product_specs.py` validates live Delta India vanilla USD perpetual metadata, calculates whole-contract risk sizing and round-trip fees including GST, and compares the approved 0.05% / 0.10% / 0.20% adverse-exit-slippage scenarios. The metadata fetch is public and read-only.
+- `delta_product_specs.py` validates live Delta India vanilla USD-quoted perpetual metadata, calculates whole-contract risk sizing and round-trip fees including GST only when USD settlement is verified, and compares the approved 0.05% / 0.10% / 0.20% adverse-exit-slippage scenarios. Non-USD settlement is surfaced but blocks USD P&L until an explicit FX conversion model is verified. The metadata fetch is public and read-only.
 - `backtest_reporting.py` summarizes externally supplied realized net-R trades, including win rate, profit factor, drawdown, losing streak, per-market results, equity curve, and 0.5% / 1% / 2% risk sensitivity.
 - The diagnostic reports gross price-based R separately from costed scenarios. Costed scenarios require a fresh valid product spec for every candidate market and remain subject to the partial-history warning.
 
 ## Important limitations
 - Historical download is resumable and must be started explicitly; verify its completion and candle coverage before backtesting.
 - The stored history currently contains known missing candles; the diagnostic is explicitly partial until every required market/timeframe passes full-range validation.
-- Product metadata is fetched from Delta at runtime and its retrieval timestamp/source are returned with diagnostic results; the raw snapshot is not yet persisted as an immutable report artifact.
+- Product metadata is fetched from Delta at runtime and its retrieval timestamp/source are returned with diagnostic results; the raw snapshot is not yet persisted as an immutable report artifact. If a product settles in INR or another non-USD asset, USD costed scenarios are intentionally withheld pending a verified FX conversion model.
 - The Vercel dashboard code and production build configuration are in the consolidated PR; production deployment and browser-to-Koyeb verification remain outstanding.
 - The full 12-month report remains invalid until all required market/timeframe histories are complete and the resulting scenarios are independently reviewed.
 - This project must remain read-only until the strategy engine and backtester are independently validated.
