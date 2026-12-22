@@ -141,3 +141,18 @@ def detect_crt_contexts(
             )
         )
     return tuple(contexts)
+
+
+def detect_automatic_crt_contexts(
+    candles: Sequence[Candle],
+) -> tuple[CRTContext, ...]:
+    """Detect CRT contexts using key levels derived from the same 4H segment.
+
+    Key levels are generated with their closed-candle availability indices,
+    then passed through the existing bounded mitigation detector. The local
+    import avoids a module cycle because key_level_detector uses KeyLevel.
+    """
+    from key_level_detector import detect_4h_key_levels
+
+    key_levels = detect_4h_key_levels(candles)
+    return detect_crt_contexts(candles, key_levels)
