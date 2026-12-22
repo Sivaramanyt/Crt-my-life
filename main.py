@@ -8,16 +8,21 @@ from __future__ import annotations
 import os
 import secrets
 import time
+from dataclasses import asdict
 from typing import Any
 
 import requests
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from historical_data import historical_sync_status, run_historical_sync, start_historical_sync
 from historical_validation import validate_historical_database
 from historical_investigation import investigate_historical_gaps
 from backtest_engine import xrpusd_backtest_readiness
 from historical_gap_repair import repair_historical_gaps
+from delta_product_specs import fetch_delta_product_snapshot
+from backtest_database import run_mongodb_portfolio_diagnostic
+from backtest_reporting import summarize_costed_portfolio_trades
 
 BASE_URL = "https://api.india.delta.exchange"
 SYMBOLS = ("XRPUSD", "SUIUSD", "TRXUSD", "ADAUSD", "LINKUSD", "XAUTUSD", "BTCUSD")
@@ -28,6 +33,12 @@ app = FastAPI(
     title="CRT-TBS Market Data Validator",
     version="0.1.0",
     description="Read-only public market-data checks. No trading endpoints are implemented.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["Accept"],
 )
 
 
@@ -313,6 +324,111 @@ def get_xrpusd_backtest_readiness() -> dict[str, Any]:
         raise HTTPException(
             status_code=503,
             detail="XRPUSD backtest readiness check failed. Check MongoDB connectivity and server logs.",
+        )
+
+
+
+@app.get("/backtest/portfolio/diagnostic")
+def get_historical_portfolio_diagnostic() -> dict[str, Any]:
+    """Run an offline gap-safe portfolio diagnostic over stored approved markets."""
+    try:
+        result = run_mongodb_portfolio_diagnostic()
+        trades = [asdict(trade) for trade in result.portfolio.trades]
+        return {
+            "status": "complete_history" if result.full_history_complete else "partial_history_diagnostic",
+            "mode": result.mode,
+            "trading_enabled": False,
+            "full_history_complete": result.full_history_complete,
+            "markets": [
+                {
+                    "symbol": item.symbol,
+                    "four_hour": item.four_hour,
+                    "fifteen_minute": item.fifteen_minute,
+                    "detected_setup_count": item.detected_setup_count,
+                }
+                for item in result.diagnostics
+            ],
+            "product_metadata": {
+                "retrieved_at_utc": result.product_snapshot_at_utc,
+                "source_url": result.product_source_url,
+                "missing_symbols": list(result.missing_product_specs),
+                "unsupported_usd_cost_symbols": list(result.unsupported_product_specs),
+                "error": result.product_metadata_error,
+            },
+            "portfolio": {
+                "trade_count": len(trades),
+                "trades": trades,
+                "rejected_setups": list(result.portfolio.rejected_setups),
+                "expired_orders": result.portfolio.expired_orders,
+                "unfilled_orders": result.portfolio.unfilled_orders,
+                "open_trade": result.portfolio.open_trade,
+                "total_gross_r": sum(trade["gross_r"] for trade in trades),
+                "costs_applied": False,
+            },
+            "costed_slippage_scenarios": {
+                label: {
+                    **summarize_costed_portfolio_trades(scenario.trades, 1000.0),
+                    "mode": scenario.mode,
+                    "trades": [asdict(trade) for trade in scenario.trades],
+                    "rejected_setups": list(scenario.rejected_setups),
+                    "open_trade": scenario.open_trade,
+                }
+                for label, scenario in (result.costed_scenarios or {}).items()
+            },
+            "risk_slippage_sensitivity": {
+                label: summarize_costed_portfolio_trades(scenario.trades, 1000.0)
+                for label, scenario in (result.parameter_sensitivity or {}).items()
+            },
+            "note": (
+                "The portfolio table is gross price-based R. Costed scenarios are shown only "
+                "when every market with a candidate has verified live Delta product metadata. "
+                "Costed scenarios use whole-contract sizing, taker-default fees plus GST, and "
+                "adverse exit-only slippage. Missing candles are not fabricated; even costed "
+                "results remain partial diagnostics until all 12-month market/timeframe ranges "
+                "are complete. This is not a live trading endpoint."
+            ),
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Historical portfolio diagnostic failed. Check MongoDB and stored candle integrity.",
+        )
+
+@app.get("/backtest/delta-products")
+def get_backtest_delta_product_specs() -> dict[str, Any]:
+    """Return a fresh read-only product-spec snapshot for approved backtest markets."""
+    try:
+        snapshot = fetch_delta_product_snapshot()
+        return {
+            "retrieved_at_utc": snapshot.retrieved_at_utc,
+            "source_url": snapshot.source_url,
+            "mode": "read-only-product-metadata",
+            "trading_enabled": False,
+            "specs": {
+                symbol: {
+                    "product_id": spec.product_id,
+                    "contract_type": spec.contract_type,
+                    "notional_type": spec.notional_type,
+                    "contract_value": str(spec.contract_value),
+                    "contract_unit_currency": spec.contract_unit_currency,
+                    "tick_size": str(spec.tick_size),
+                    "maker_commission_rate": str(spec.maker_commission_rate),
+                    "taker_commission_rate": str(spec.taker_commission_rate),
+                    "position_size_limit": spec.position_size_limit,
+                    "quoting_asset": spec.quoting_asset,
+                    "underlying_asset": spec.underlying_asset,
+                    "settling_asset": spec.settling_asset,
+                    "usd_cost_model_supported": spec.usd_cost_model_supported,
+                }
+                for symbol, spec in sorted(snapshot.specs.items())
+            },
+            "missing_symbols": list(snapshot.missing_symbols),
+            "note": "Missing or unsupported product metadata blocks contract sizing and USD P&L for that market.",
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not retrieve or validate Delta product specifications.",
         )
 
 @app.post("/historical-data/repair-gaps")

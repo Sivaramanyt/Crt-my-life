@@ -2,7 +2,7 @@
 import unittest
 
 from strategy_engine import Candle, PriceZone
-from crt_context_detector import KeyLevel, detect_crt_contexts, FOUR_HOUR_SECONDS
+from crt_context_detector import (KeyLevel, detect_crt_contexts, detect_automatic_crt_contexts, FOUR_HOUR_SECONDS)
 
 
 def c(index, open_, high, low, close):
@@ -71,6 +71,28 @@ class CRTContextDetectorTests(unittest.TestCase):
         level = KeyLevel("previous_high", PriceZone(100, 101, "previous_high"), 0)
         with self.assertRaisesRegex(ValueError, "single price"):
             detect_crt_contexts(candles, [level])
+
+
+    def test_automatic_context_uses_derived_previous_high(self):
+        candles = [
+            c(0, 100, 105, 95, 99),
+            c(1, 100, 111, 99, 110),
+        ]
+        contexts = detect_automatic_crt_contexts(candles)
+        self.assertEqual(len(contexts), 1)
+        self.assertEqual(contexts[0].crt_index, 1)
+        self.assertTrue(contexts[0].is_qualified)
+        self.assertEqual(contexts[0].mitigations[0].level.kind, "previous_high")
+        self.assertEqual(contexts[0].mitigations[0].level.zone.low, 105)
+        self.assertEqual(contexts[0].mitigations[0].mitigated_at_index, 1)
+
+    def test_automatic_context_rejects_gaps(self):
+        candles = [
+            c(0, 100, 105, 95, 99),
+            c(2, 100, 111, 99, 110),
+        ]
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            detect_automatic_crt_contexts(candles)
 
 
 if __name__ == "__main__":
