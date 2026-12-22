@@ -7,6 +7,7 @@ from typing import Any
 from pymongo import MongoClient
 
 from backtest_orchestrator import MarketReplayInput, HistoricalPortfolioReplay, run_historical_portfolio_replay
+from delta_product_specs import fetch_delta_product_snapshot
 from strategy_engine import SYMBOLS
 
 CANDLE_PROJECTION = {
@@ -62,6 +63,16 @@ def run_mongodb_portfolio_diagnostic() -> HistoricalPortfolioReplay:
         client.admin.command("ping")
         database = client[os.getenv("MONGODB_DATABASE", "crt_tbs")]
         inputs = load_market_inputs(database)
-        return run_historical_portfolio_replay(inputs)
+        try:
+            snapshot = fetch_delta_product_snapshot()
+            return run_historical_portfolio_replay(
+                inputs, product_specs=snapshot.specs,
+                product_snapshot_at_utc=snapshot.retrieved_at_utc,
+                product_source_url=snapshot.source_url,
+            )
+        except Exception as exc:
+            return run_historical_portfolio_replay(
+                inputs, product_metadata_error=type(exc).__name__,
+            )
     finally:
         client.close()
