@@ -229,6 +229,42 @@ def _scan_symbol(symbol: str, checked_at: int) -> tuple[list[dict[str, Any]], di
         return [], {"symbol": symbol, "status": "scan_error", "detected_recent_setup_count": 0}, error
 
 
+def _group_related_signals(signals: Sequence[dict[str, Any]], window_seconds: int = 3600) -> list[dict[str, Any]]:
+    """Group near-simultaneous candidates sharing the same executable levels."""
+    buckets: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for signal in signals:
+        key = (signal["symbol"], signal["side"], round(float(signal["entry_price"]), 12),
+               round(float(signal["stop_loss"]), 12), round(float(signal["target_3r"]), 12))
+        buckets.setdefault(key, []).append(signal)
+    groups: list[dict[str, Any]] = []
+    for bucket in buckets.values():
+        bucket.sort(key=lambda item: (item["created_at"], item["signal_id"]))
+        cluster: list[dict[str, Any]] = []
+        for signal in bucket:
+            if cluster and signal["created_at"] - cluster[0]["created_at"] > window_seconds:
+                groups.append(_represent_signal_group(cluster))
+                cluster = []
+            cluster.append(signal)
+        if cluster:
+            groups.append(_represent_signal_group(cluster))
+    return groups
+
+
+def _represent_signal_group(items: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Return newest representative while retaining every grouped identity."""
+    representative = dict(max(items, key=lambda item: (item["created_at"], item["signal_id"])))
+    representative["grouped_setup_count"] = len(items)
+    representative["related_signal_ids"] = sorted(item["signal_id"] for item in items)
+    representative["group_id"] = "|".join((
+        representative["symbol"], representative["side"],
+        format(representative["entry_price"], ".12g"),
+        format(representative["stop_loss"], ".12g"),
+        format(representative["target_3r"], ".12g"),
+        str(min(item["created_at"] for item in items)),
+    ))
+    return representative
+
+
 def scan_forward_signals(now: int | None = None) -> dict[str, Any]:
     """Scan approved markets concurrently; preserve deterministic output ordering."""
     checked_at = int(time.time()) if now is None else int(now)
@@ -249,13 +285,28 @@ def scan_forward_signals(now: int | None = None) -> dict[str, Any]:
         if error is not None:
             market_errors.append(error)
 
-    # Exact setup identities remain stable across refreshes and are emitted once.
+    # Exact identities are retained; related setups are grouped for display only.
     unique_results: dict[str, dict[str, Any]] = {}
     for item in results:
         unique_results.setdefault(item["signal_id"], item)
-    results = list(unique_results.values())
-    results.sort(key=lambda item: item["created_at"], reverse=True)
-    results = results[:MAX_SIGNALS]
+    all_signals = list(unique_results.values())
+    status_counts: dict[str, int] = {}
+    market_stats: dict[str, dict[str, Any]] = {}
+    for item in all_signals:
+        status_counts[item["status"]] = status_counts.get(item["status"], 0) + 1
+        stats = market_stats.setdefault(item["symbol"], {"symbol": item["symbol"], "candidate_count": 0, "status_counts": {}})
+        stats["candidate_count"] += 1
+        per_status = stats["status_counts"]
+        per_status[item["status"]] = per_status.get(item["status"], 0) + 1
+
+    grouped_results = _group_related_signals(all_signals)
+    status_priority = {"limit_entry_waiting": 0, "paper_position_open": 1,
+        "paper_entry_filled": 2, "paper_target_hit": 3, "paper_stop_loss_hit": 4,
+        "expired_unfilled": 5, "stale_market_data": 6}
+    symbol_priority = {symbol: index for index, symbol in enumerate(SYMBOLS)}
+    grouped_results.sort(key=lambda item: (symbol_priority.get(item["symbol"], 99),
+        status_priority.get(item["status"], 99), -item["created_at"]))
+    displayed_results = grouped_results[:MAX_SIGNALS]
     return {
         "status": "complete" if not market_errors else "partial",
         "checked_at_unix": checked_at,
@@ -265,8 +316,13 @@ def scan_forward_signals(now: int | None = None) -> dict[str, Any]:
         "historical_performance_claim_allowed": False,
         "markets": list(SYMBOLS),
         "excluded_markets": ["XAUTUSD"],
-        "signal_count": len(results),
-        "signals": results,
+        "signal_count": len(all_signals),
+        "total_unique_signal_count": len(all_signals),
+        "group_count": len(grouped_results),
+        "displayed_signal_count": len(displayed_results),
+        "status_counts": status_counts,
+        "market_stats": [market_stats[symbol] for symbol in SYMBOLS if symbol in market_stats],
+        "signals": displayed_results,
         "market_summaries": market_summaries,
         "market_errors": market_errors,
         "rules": {
