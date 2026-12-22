@@ -165,5 +165,15 @@ class DeltaProductSpecTests(unittest.TestCase):
             calculate_round_trip_fees(spec, 1, "1", "1.1")
 
 
+    def test_missing_settlement_metadata_is_preserved_as_unsupported(self):
+        raw = product()
+        raw.pop("settling_asset")
+        spec = DeltaProductSpec.from_product(raw)
+        self.assertEqual(spec.settling_asset, "UNKNOWN")
+        self.assertFalse(spec.usd_cost_model_supported)
+        with self.assertRaisesRegex(ValueError, "explicit FX conversion"):
+            size_linear_contracts(spec, "1000", "0.01", "1", "0.9")
+
+
 if __name__ == "__main__":
     unittest.main()
