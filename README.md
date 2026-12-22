@@ -44,6 +44,11 @@ This repository currently contains:
 - `STRATEGY_RULES.md` records the approved strategy rules and implementation details that still need decisions.
 - GitHub Actions workflow: `.github/workflows/strategy-tests.yml`.
 
+## Vercel research dashboard
+- `dashboard/` contains the static read-only research dashboard. The root `vercel.json` builds and publishes it on Vercel.
+- The dashboard reads the Koyeb `/health`, XRPUSD readiness, Delta product metadata, and portfolio diagnostic GET endpoints. Set `VITE_API_BASE_URL` in Vercel to override the default Koyeb URL.
+- CORS is limited to browser GET requests and does not allow credentials. The dashboard has no trading controls or API secrets.
+
 ## Offline backtest components
 - `backtest_replay.py`, `backtest_state_replay.py`, `gap_safe_strategy_replay.py`, and `backtest_orchestrator.py` validate and replay each contiguous candle segment independently; missing candles are never synthesized.
 - `backtest_portfolio_replay.py` simulates pending fills, trade exits, midpoint partials, breakeven, 3R targets, and daily/global trade gates in chronological order.
