@@ -154,5 +154,16 @@ class DeltaProductSpecTests(unittest.TestCase):
             fetch_delta_product_snapshot()
 
 
+    def test_non_usd_settlement_metadata_is_visible_but_usd_pnl_is_blocked(self):
+        spec = DeltaProductSpec.from_product(
+            product(settling_asset={"symbol": "INR"})
+        )
+        self.assertFalse(spec.usd_cost_model_supported)
+        with self.assertRaisesRegex(ValueError, "explicit FX conversion"):
+            size_linear_contracts(spec, "1000", "0.01", "1", "0.9")
+        with self.assertRaisesRegex(ValueError, "explicit FX conversion"):
+            calculate_round_trip_fees(spec, 1, "1", "1.1")
+
+
 if __name__ == "__main__":
     unittest.main()
